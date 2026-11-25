@@ -20,6 +20,10 @@ type AuthState={revision:number;user:Account|null;loading:boolean;unavailable:bo
 const Context=createContext<AuthState|null>(null);
 const key='yuecheng-account-session';
 const signedOutKey='eugene-signed-out';
+function apiBase(){
+ if(typeof window!=='undefined'&&!process.env.NEXT_PUBLIC_GUESTBOOK_API&&(window.location.hostname==='127.0.0.1'||window.location.hostname==='localhost'))return '/api/portal';
+ return site.api;
+}
 function signedOut(){try{return localStorage.getItem(signedOutKey)==='1';}catch{return false;}}
 const validUser=(u:Account)=>u&&typeof u.id==='string'&&typeof u.nickname==='string'&&typeof u.email==='string'&&['user','admin'].includes(u.role);
 export function AuthProvider({children}:{children:ReactNode}){
@@ -36,7 +40,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    const headers:Record<string,string>={};
    if(options.body!==undefined)headers['Content-Type']='application/json';
    if(options.authenticated&&sentToken)headers.Authorization=`Bearer ${sentToken}`;
-   const response=await fetch(`${site.api}${path}`,{method:options.method||'GET',headers,body:options.body===undefined?undefined:JSON.stringify(options.body),signal:controller.signal,cache:'no-store',credentials:options.authenticated||path.startsWith('/auth/')?'include':'omit',keepalive:path==='/auth/logout'});
+   const response=await fetch(`${apiBase()}${path}`,{method:options.method||'GET',headers,body:options.body===undefined?undefined:JSON.stringify(options.body),signal:controller.signal,cache:'no-store',credentials:options.authenticated||path.startsWith('/auth/')?'include':'omit',keepalive:path==='/auth/logout'});
    if(!response.ok){if(response.status===401&&options.authenticated&&generation.current===sentGeneration)clear();const raw=response.headers.get('Retry-After'),seconds=raw&&/^\d+$/.test(raw)?Number(raw):raw?Math.ceil((Date.parse(raw)-Date.now())/1000):0;throw new ApiError(response.status,'Request failed',Number.isFinite(seconds)?Math.max(0,Math.min(86400,seconds)):0);}
    return response.status===204?undefined as T:options.response==='blob'?await response.blob() as T:await response.json() as T;
   }finally{clearTimeout(timer);options.signal?.removeEventListener('abort',abort);}

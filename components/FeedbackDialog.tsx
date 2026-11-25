@@ -4,6 +4,7 @@ import {usePathname} from 'next/navigation';
 import {Bug,Check,LoaderCircle,Send,Sparkles,X} from 'lucide-react';
 import {ApiError,useAuth} from './Auth';
 import type {Locale} from '../data/site';
+import {celebrate,say} from '../lib/fx';
 type Quota={remaining:number;limit:number;resetsAt:string};
 export function FeedbackDialog({locale}:{locale:Locale}){
  const {user,loading,unavailable,api}=useAuth(),pathname=usePathname(),zh=locale==='zh';
@@ -19,6 +20,7 @@ export function FeedbackDialog({locale}:{locale:Locale}){
   try{
    const result=await api<Quota>('/feedback',{method:'POST',authenticated:true,body:{category,title,message,page:context?pathname:'',context:context?`${navigator.userAgent.slice(0,320)} · ${innerWidth}×${innerHeight}`:'',requestId:requestId.current}});
    setQuota(result);setSent(true);setTitle('');setMessage('');requestId.current='';setStatus(zh?'来信已送达，谢谢你帮这里变得更好。':'Delivered. Thank you for making this little space better.');
+   void celebrate();say(zh?'来信已送达，谢谢你！':'Feedback delivered — thank you!');
   }catch(error){
    const code=error instanceof ApiError?error.status:0;
    setStatus(code===429?(zh?'今天的 3 次反馈已用完，明天再来吧。':'You have used today’s 3 reports. Please try again tomorrow.'):code===409?(zh?'反馈仍在发送，请稍后再试，内容已保留。':'Delivery is still in progress. Your draft is safe; please retry shortly.'):(zh?'暂时未能确认送达，草稿已保留，请稍后重试。':'Delivery could not be confirmed. Your draft is safe; please retry shortly.'));

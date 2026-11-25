@@ -9,6 +9,7 @@ export function OpeningMist(){
   const canvas=ref.current,scene=canvas?.closest<HTMLElement>('.opening-scene');
   if(!canvas||!scene)return;
   const ctx=canvas.getContext('2d');if(!ctx)return;
+   const frost=document.createElement('canvas'),frostCtx=frost.getContext('2d');if(!frostCtx)return;
   let frame=0,last=-100,w=0,h=0;
   let seed=9137;
   const random=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
@@ -36,9 +37,15 @@ export function OpeningMist(){
     if(sw&&sh){
      const mobile=scene.clientWidth<=600,scale=(mobile?Math.min:Math.max)(w/sw,h/sh);
      const focus=getComputedStyle(scene),fx=mobile ? .5 : parseFloat(focus.getPropertyValue('--opening-focus-x'))/100,fy=mobile ? .5 : parseFloat(focus.getPropertyValue('--opening-focus-y'))/100;
-     ctx.filter=`blur(${Math.max(7,w*.011)}px) saturate(.85)`;
-     if(mobile){const ambient=Math.max(w/sw,h/sh);ctx.globalAlpha=(1-clear)*.5;ctx.drawImage(source,(w-sw*ambient)/2,(h-sh*ambient)/2,sw*ambient,sh*ambient);ctx.globalAlpha=1-clear;}
-     ctx.drawImage(source,(w-sw*scale)*fx,(h-sh*scale)*fy,sw*scale,sh*scale);ctx.filter='none';
+     // Frost: draw the frame at 1/6 resolution and stretch it back. Hardware smoothing replaces the old
+     // full-resolution per-frame blur filter, the main cost on phones and Safari.
+     const k=6,fw=Math.max(1,Math.round(w/k)),fh=Math.max(1,Math.round(h/k));
+     if(frost.width!==fw||frost.height!==fh){frost.width=fw;frost.height=fh;}
+     frostCtx.clearRect(0,0,fw,fh);frostCtx.filter='blur(1.2px) saturate(.85)';
+     if(mobile){const ambient=Math.max(w/sw,h/sh);frostCtx.globalAlpha=.5;frostCtx.drawImage(source,(w-sw*ambient)/2/k,(h-sh*ambient)/2/k,sw*ambient/k,sh*ambient/k);frostCtx.globalAlpha=1;}
+     frostCtx.drawImage(source,(w-sw*scale)*fx/k,(h-sh*scale)*fy/k,sw*scale/k,sh*scale/k);frostCtx.filter='none';
+     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+     ctx.drawImage(frost,0,0,fw,fh,0,0,w,h);
     }
    }
    ctx.fillStyle='rgba(232,243,248,.045)';ctx.fillRect(0,0,w,h);

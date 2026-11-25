@@ -9,17 +9,57 @@
  */
 import Link from 'next/link';
 import {useEffect,useId,useMemo,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {ArrowUpRight,ChevronLeft,ChevronRight,RefreshCw} from 'lucide-react';
+import {m} from 'framer-motion';
+import {ArrowUpDown,ArrowUpRight,Bookmark,ChevronLeft,ChevronRight,Copy,FileText,RefreshCw} from 'lucide-react';
 import {papers,type Paper} from '../data/reading';
 import {routeFor,type Locale} from '../data/site';
 import {ApiError,useAuth} from './Auth';
 import PageTransition from './PageTransition';
+import {useMotionEnabled} from './motion/MotionProvider';
+import {say} from '../lib/fx';
 
 type Update={id:string;body:string;createdAt:string;updatedAt:string};
 type SourceUpdate=Update&{bodyZh:string;bodyEn:string};
 type UpdatePage<T=Update>={updates:T[];page:number;pageSize:number;total:number;totalPages:number};
 const newestPapers=[...papers].sort((a,b)=>b.addedAt.localeCompare(a.addedAt));
 const topics=[...new Set(papers.flatMap(paper=>paper.tags))].sort();
+const topicCounts=Object.fromEntries(topics.map(tag=>[tag,papers.filter(p=>p.tags.includes(tag)).length]));
+const BOOKMARK_KEY='eugene-reading-bookmarks';
+const BOOKMARK_EVENT='eugene-bookmarks';
+
+function readBookmarks():string[]{
+ if(typeof window==='undefined')return [];
+ try{
+  const raw=window.localStorage.getItem(BOOKMARK_KEY);
+  if(!raw)return [];
+  const parsed=JSON.parse(raw);
+  return Array.isArray(parsed)?parsed.filter((item):item is string=>typeof item==='string'):[];
+ }catch{return [];}
+}
+
+function useBookmarks(){
+ const [ids,setIds]=useState<string[]>([]);
+ useEffect(()=>{
+  const sync=()=>setIds(readBookmarks());
+  sync();
+  window.addEventListener(BOOKMARK_EVENT,sync);
+  window.addEventListener('storage',sync);
+  return()=>{window.removeEventListener(BOOKMARK_EVENT,sync);window.removeEventListener('storage',sync);};
+ },[]);
+ const toggle=(id:string)=>{
+  const current=readBookmarks();
+  const next=current.includes(id)?current.filter(item=>item!==id):[...current,id];
+  try{window.localStorage.setItem(BOOKMARK_KEY,JSON.stringify(next));}catch{}
+  setIds(next);
+  window.dispatchEvent(new Event(BOOKMARK_EVENT));
+ };
+ return{ids,has:(id:string)=>ids.includes(id),toggle};
+}
+
+function formatBibtex(paper:Paper){
+ const key=paper.id.replace(/[^a-zA-Z0-9]+/g,'');
+ return `@article{${key},\n  title = {${paper.title}},\n  year = {${paper.year}},\n  url = {${paper.url}}\n}`;
+}
 
 function validUpdatePage(value:UpdatePage){
  return value&&Array.isArray(value.updates)&&Number.isInteger(value.page)&&value.page>=1&&Number.isInteger(value.totalPages)&&value.totalPages>=1&&Number.isInteger(value.total)&&value.total>=0&&value.updates.every(item=>item&&typeof item.id==='string'&&typeof item.body==='string'&&typeof item.createdAt==='string'&&typeof item.updatedAt==='string');
@@ -30,7 +70,7 @@ function beijingDate(value:string,locale:Locale){
 }
 
 function JournalEmblem({kind}:{kind:'reading'|'letters'}){
- return <svg className={`journal-emblem journal-emblem-${kind}`} viewBox="0 0 180 150" width="180" height="150" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+ return <svg className={`journal-emblem journal-emblem-${kind} ink-draw`} viewBox="0 0 180 150" width="180" height="150" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
   {kind==='reading'?<>
    <path className="emblem-wash" fill="currentColor" fillOpacity=".07" stroke="none" d="M24 53C39 20 109 14 145 44s16 78-27 85S6 93 24 53Z"/>
    <path d="M89 117V54c-20-13-43-15-62-9v63c21-6 43-3 62 9Zm0 0V54c20-13 43-15 62-9v63c-21-6-43-3-62 9Z"/>
@@ -61,7 +101,7 @@ function PaperBookmark(){
 }
 
 function PostalMark(){
- return <svg className="update-postmark" viewBox="0 0 116 52" width="116" height="52" fill="none" stroke="currentColor" strokeWidth="1.1" aria-hidden="true" focusable="false"><circle cx="88" cy="26" r="21"/><circle cx="88" cy="26" r="16" strokeDasharray="1 4"/><path d="M3 16c11-8 16 8 28 0s17 8 30 0M3 26c11-8 16 8 28 0s17 8 30 0M3 36c11-8 16 8 28 0s17 8 30 0m19-16h16v12H80V20Zm0 0 8 7 8-7"/></svg>;
+ return <svg className="update-postmark ink-draw" viewBox="0 0 116 52" width="116" height="52" fill="none" stroke="currentColor" strokeWidth="1.1" aria-hidden="true" focusable="false"><circle cx="88" cy="26" r="21"/><circle cx="88" cy="26" r="16" strokeDasharray="1 4"/><path d="M3 16c11-8 16 8 28 0s17 8 30 0M3 26c11-8 16 8 28 0s17 8 30 0M3 36c11-8 16 8 28 0s17 8 30 0m19-16h16v12H80V20Zm0 0 8 7 8-7"/></svg>;
 }
 
 function Pagination({page,totalPages,total,locale,label,busy=false,onChange}:{page:number;totalPages:number;total:number;locale:Locale;label:string;busy?:boolean;onChange:(page:number)=>void}){
@@ -73,33 +113,65 @@ function Pagination({page,totalPages,total,locale,label,busy=false,onChange}:{pa
  </nav>;
 }
 
-function PaperCard({paper,locale,headingLevel='h3'}:{paper:Paper;locale:Locale;headingLevel?:'h2'|'h3'}){
+function PaperCard({paper,locale,headingLevel='h3',saved=false,onToggleSave}:{paper:Paper;locale:Locale;headingLevel?:'h2'|'h3';saved?:boolean;onToggleSave?:()=>void}){
  const zh=locale==='zh',Heading=headingLevel;
+ const copyPaper=async()=>{
+  try{
+   await navigator.clipboard.writeText(`${paper.title} — ${paper.url}`);
+   say(zh?'已复制论文链接':'Paper link copied');
+  }catch{
+   say(zh?'复制失败，请手动复制链接':'Could not copy link');
+  }
+ };
+ const copyBibtex=async()=>{
+  try{
+   await navigator.clipboard.writeText(formatBibtex(paper));
+   say(zh?'已复制 BibTeX 引用':'BibTeX citation copied');
+  }catch{
+   say(zh?'复制失败，请手动复制 BibTeX':'Could not copy BibTeX');
+  }
+ };
  return <article className="reading-card glass">
-  <PaperBookmark/>
+  <button type="button" className={`paper-bookmark-btn ${saved?'is-saved':''}`} aria-pressed={saved} aria-label={zh?(saved?`取消收藏：${paper.title}`:`收藏论文：${paper.title}`):(saved?`Remove bookmark: ${paper.title}`:`Bookmark paper: ${paper.title}`)} title={zh?(saved?'取消收藏':'加入书单'):(saved?'Saved':'Save to reading list')} onClick={()=>{onToggleSave?.();say(zh?(saved?'已从书单移除':'已加入我的书单'):(saved?'Removed from reading list':'Saved to reading list'));}}>
+   <PaperBookmark/>
+  </button>
   <div className="paper-meta">{paper.paperDate?<time dateTime={paper.paperDate}>{beijingDate(paper.paperDate,locale)}</time>:<span>{paper.year}</span>}<span>{zh?'论文':'Paper'}</span></div>
   <Heading className="paper-title">{paper.title}</Heading>
   <div className="paper-tags">{paper.tags.map(tag=><span key={tag}>#{tag}</span>)}</div>
   <p className="paper-summary">{paper.summary[locale]}</p>
-  <a className="paper-link text-link" href={paper.url} target="_blank" rel="noopener noreferrer">{zh?'阅读原文':'Read the paper'}<ArrowUpRight size={16}/><span className="sr-only"> — {paper.title}</span></a>
+  <div className="paper-actions">
+   <a className="paper-link text-link" href={paper.url} target="_blank" rel="noopener noreferrer">{zh?'阅读原文':'Read the paper'}<ArrowUpRight size={16}/><span className="sr-only"> — {paper.title}</span></a>
+   <div className="paper-copy-group">
+    <button type="button" className="paper-bibtex" onClick={()=>void copyBibtex()} aria-label={zh?`复制 BibTeX：${paper.title}`:`Copy BibTeX: ${paper.title}`}><FileText size={13}/><span>BibTeX</span></button>
+    <button type="button" className="paper-copy" onClick={()=>void copyPaper()} aria-label={zh?`复制链接：${paper.title}`:`Copy link: ${paper.title}`}><Copy size={13}/><span>{zh?'复制':'Copy'}</span></button>
+   </div>
+  </div>
   <span className="paper-corner-rule" aria-hidden="true"/>
  </article>;
 }
 
 export function ReadingPage({locale}:{locale:Locale}){
- const zh=locale==='zh',searchId=useId(),topicId=useId();
- const [query,setQuery]=useState(''),[topic,setTopic]=useState(''),[page,setPage]=useState(1);
+ const zh=locale==='zh',searchId=useId(),topicId=useId(),motion=useMotionEnabled();
+ const {ids:savedIds,has,toggle}=useBookmarks();
+ const [query,setQuery]=useState(''),[topic,setTopic]=useState(''),[page,setPage]=useState(1),[sort,setSort]=useState<'recent'|'year'>('recent'),[savedOnly,setSavedOnly]=useState(false);
  // Adapted from MomentList's memoized plain-text search and DailyBriefing's tag selection.
  const filtered=useMemo(()=>{
   const needle=query.trim().toLocaleLowerCase();
-  return newestPapers.filter(paper=>(!topic||paper.tags.includes(topic))&&(!needle||[paper.title,...paper.tags,paper.summary.zh,paper.summary.en].join(' ').toLocaleLowerCase().includes(needle)));
- },[query,topic]);
+  const list=newestPapers.filter(paper=>(!savedOnly||savedIds.includes(paper.id))&&(!topic||paper.tags.includes(topic))&&(!needle||[paper.title,...paper.tags,paper.summary.zh,paper.summary.en].join(' ').toLocaleLowerCase().includes(needle)));
+  return sort==='year'?[...list].sort((a,b)=>b.year-a.year||b.addedAt.localeCompare(a.addedAt)):list;
+ },[query,topic,savedOnly,savedIds,sort]);
  const totalPages=Math.max(1,Math.ceil(filtered.length/12)),current=Math.min(page,totalPages);
+ const selectTopic=(next:string)=>{setTopic(next);setPage(1);};
  return <PageTransition><main id="main" className="journal-page reading-page"><div className="wrap">
   <JournalHero kind="reading" title={zh?'最近读过':'Reading'} intro={zh?'读过的论文，留下一句简短记录。':'Papers I have read, with a short note on each.'} note={zh?'沿着原文，继续探索。':'Follow the source to explore further.'}/>
-  <div className="journal-controls glass"><label htmlFor={searchId}><span>{zh?'搜索论文':'Search papers'}</span><input id={searchId} type="search" value={query} placeholder={zh?'标题、主题或简介':'Title, topic or summary'} onChange={event=>{setQuery(event.target.value);setPage(1);}}/></label><label htmlFor={topicId}><span>{zh?'论文主题':'Paper topic'}</span><select id={topicId} value={topic} onChange={event=>{setTopic(event.target.value);setPage(1);}}><option value="">{zh?'所有主题':'All topics'}</option>{topics.map(tag=><option key={tag} value={tag}>{tag}</option>)}</select></label></div>
+  <div className="journal-controls glass"><label htmlFor={searchId}><span>{zh?'搜索论文':'Search papers'}</span><input id={searchId} type="search" value={query} placeholder={zh?'标题、主题或简介':'Title, topic or summary'} onChange={event=>{setQuery(event.target.value);setPage(1);}}/></label><label htmlFor={topicId}><span>{zh?'论文主题':'Paper topic'}</span><select id={topicId} value={topic} onChange={event=>selectTopic(event.target.value)}><option value="">{zh?'所有主题':'All topics'}</option>{topics.map(tag=><option key={tag} value={tag}>{tag}</option>)}</select></label><button type="button" className="journal-sort" aria-pressed={sort==='year'} onClick={()=>{setSort(value=>value==='recent'?'year':'recent');setPage(1);}}><ArrowUpDown size={14}/><span>{sort==='recent'?(zh?'最近加入':'Recent'):(zh?'按年份':'By year')}</span></button></div>
+  <div className="topic-pills" role="group" aria-label={zh?'主题快捷筛选':'Quick topic filter'}>
+   <button type="button" className={`topic-pill ${topic===''&&!savedOnly?'is-active':''}`} aria-pressed={topic===''&&!savedOnly} onClick={()=>{setSavedOnly(false);selectTopic('');}}>{topic===''&&!savedOnly&&<m.span layoutId="reading-topic-pill" className="topic-pill-bg" transition={motion?{type:'spring',stiffness:420,damping:34}:{duration:0}} aria-hidden="true"/>}<span>{zh?'全部':'All'}</span><small>{papers.length}</small></button>
+   <button type="button" className={`topic-pill topic-pill-saved ${savedOnly?'is-active':''}`} aria-pressed={savedOnly} onClick={()=>{setSavedOnly(value=>!value);setPage(1);}}>{savedOnly&&<m.span layoutId="reading-saved-pill" className="topic-pill-bg" transition={motion?{type:'spring',stiffness:420,damping:34}:{duration:0}} aria-hidden="true"/>}<Bookmark size={12}/><span>{zh?'我的书单':'Saved'}</span><small>{savedIds.length}</small></button>
+   {topics.map(tag=><button type="button" key={tag} className={`topic-pill ${topic===tag?'is-active':''}`} aria-pressed={topic===tag} onClick={()=>selectTopic(topic===tag?'':tag)}>{topic===tag&&<m.span layoutId="reading-topic-pill" className="topic-pill-bg" transition={motion?{type:'spring',stiffness:420,damping:34}:{duration:0}} aria-hidden="true"/>}<span>{tag}</span><small>{topicCounts[tag]}</small></button>)}
+  </div>
   <p className="journal-count reading-count" role="status">{zh?`${filtered.length} / ${papers.length} 篇论文`:`${filtered.length} of ${papers.length} papers`}</p>
-  {filtered.length?<div className="journal-grid">{filtered.slice((current-1)*12,current*12).map(paper=><PaperCard key={paper.id} paper={paper} locale={locale} headingLevel="h2"/>)}</div>:<p className="journal-empty glass">{zh?'没有找到相关论文，试试其他关键词。':'No papers found. Try another search.'}</p>}
+  {filtered.length?<div className="journal-grid">{filtered.slice((current-1)*12,current*12).map(paper=><PaperCard key={paper.id} paper={paper} locale={locale} headingLevel="h2" saved={has(paper.id)} onToggleSave={()=>toggle(paper.id)}/>)}</div>:<p className="journal-empty glass">{savedOnly&&!savedIds.length?(zh?'书单还是空的，点右上角书签即可收藏论文。':'Your reading list is empty. Click a paper bookmark ribbon to save it.'):(zh?'没有找到相关论文，试试其他关键词。':'No papers found. Try another search.')}</p>}
   <Pagination page={current} totalPages={totalPages} total={filtered.length} locale={locale} label={zh?'论文分页':'Paper pages'} onChange={setPage}/>
  </div></main></PageTransition>;
 }
@@ -119,7 +191,7 @@ function PublicUpdates({locale,compact=false}:{locale:Locale;compact?:boolean}){
  },[api,page,compact,locale,attempt,scope]);
  const visible=loadedScope===scope?data:null;
  return <>
-  {loading&&<p className="updates-status" role="status">{zh?'正在打开动态…':'Opening updates…'}</p>}
+  {loading&&<><p className="updates-status" role="status">{zh?'正在打开动态…':'Opening updates…'}</p><div className="skeleton-grid updates" aria-hidden="true">{Array.from({length:compact?2:3},(_,i)=><div className="skeleton-card" key={i}><div className="skeleton-line short"/><div className="skeleton-line"/><div className="skeleton-line mid"/></div>)}</div></>}
   {error?<div className="updates-status" role="status"><p>{zh?'暂时无法加载动态，请稍后重试。':'Updates are unavailable. Please try again.'}</p><button type="button" className="text-link" onClick={()=>setAttempt(value=>value+1)}><RefreshCw size={15}/>{zh?'重试':'Retry'}</button></div>:visible&&<>{visible.updates.length?<div className="updates-list">{visible.updates.map(update=><UpdateCard key={update.id} update={update} locale={locale}/>)}</div>:<p className="journal-empty glass">{zh?'下一段记录，正在酝酿。':'The next note is taking shape.'}</p>}{!compact&&<Pagination page={visible.page} totalPages={visible.totalPages} total={visible.total} locale={locale} label={zh?'动态分页':'Update pages'} busy={loading} onChange={setPage}/>}</>}
  </>;
 }
@@ -131,7 +203,8 @@ export function UpdatesPage({locale}:{locale:Locale}){
 
 export function JournalHome({locale}:{locale:Locale}){
  const zh=locale==='zh';
- return <div className="journal-home"><section aria-labelledby="home-reading-title"><div className="journal-section-heading journal-editorial-heading"><div className="journal-heading-emblem"><JournalEmblem kind="reading"/></div><div className="journal-heading-copy"><JournalChapter kind="reading"/><h2 id="home-reading-title">{zh?'最近读过':'Reading'}</h2><p className="journal-marginalia">{zh?'最近翻过的几页':'Recently on my desk'}</p></div><Link className="text-link" href={routeFor(locale,'/reading/')}>{zh?'查看全部论文':'All papers'}<ArrowUpRight size={16}/></Link></div><div className="journal-grid">{newestPapers.slice(0,3).map(paper=><PaperCard key={paper.id} paper={paper} locale={locale}/>)}</div></section><section aria-labelledby="home-updates-title"><div className="journal-section-heading journal-editorial-heading"><div className="journal-heading-emblem"><JournalEmblem kind="letters"/></div><div className="journal-heading-copy"><JournalChapter kind="letters"/><h2 id="home-updates-title">{zh?'近况与片刻':'Notes & updates'}</h2><p className="journal-marginalia">{zh?'把片刻写成信':'A few moments, written down'}</p></div><Link className="text-link" href={routeFor(locale,'/updates/')}>{zh?'查看全部动态':'All updates'}<ArrowUpRight size={16}/></Link></div><PublicUpdates locale={locale} compact/></section></div>;
+ const {has,toggle}=useBookmarks();
+ return <div className="journal-home"><section aria-labelledby="home-reading-title"><div className="journal-section-heading journal-editorial-heading"><div className="journal-heading-emblem"><JournalEmblem kind="reading"/></div><div className="journal-heading-copy"><JournalChapter kind="reading"/><h2 id="home-reading-title">{zh?'最近读过':'Reading'}</h2><p className="journal-marginalia">{zh?'最近翻过的几页':'Recently on my desk'}</p></div><Link className="text-link" href={routeFor(locale,'/reading/')}>{zh?'查看全部论文':'All papers'}<ArrowUpRight size={16}/></Link></div><div className="journal-grid">{newestPapers.slice(0,3).map(paper=><PaperCard key={paper.id} paper={paper} locale={locale} saved={has(paper.id)} onToggleSave={()=>toggle(paper.id)}/>)}</div></section><section aria-labelledby="home-updates-title"><div className="journal-section-heading journal-editorial-heading"><div className="journal-heading-emblem"><JournalEmblem kind="letters"/></div><div className="journal-heading-copy"><JournalChapter kind="letters"/><h2 id="home-updates-title">{zh?'近况与片刻':'Notes & updates'}</h2><p className="journal-marginalia">{zh?'把片刻写成信':'A few moments, written down'}</p></div><Link className="text-link" href={routeFor(locale,'/updates/')}>{zh?'查看全部动态':'All updates'}<ArrowUpRight size={16}/></Link></div><PublicUpdates locale={locale} compact/></section></div>;
 }
 
 function updateError(error:unknown,locale:Locale){

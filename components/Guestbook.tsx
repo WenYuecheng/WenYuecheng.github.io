@@ -5,6 +5,7 @@ import {ChevronLeft,ChevronRight,Flower2,LoaderCircle,RefreshCw,Send,ShieldCheck
 import {content,routeFor,type Locale} from '../data/site';
 import {accountError,accountName,useAuth} from './Auth';
 import {useIdentity} from './PrivateContent';
+import {celebrate,say} from '../lib/fx';
 type Note={id:string;name:string;message:string;createdAt:string;status?:'pending'|'approved'|'rejected'};
 type NotePage={messages:Note[];page?:number;pageSize?:number;total?:number;totalPages?:number};
 function WallNote({note,index,locale}:{note:Note;index:number;locale:Locale}){
@@ -40,14 +41,14 @@ export default function Guestbook({locale}:{locale:Locale}){
  },[auth.api,auth.user,mineAttempt,locale]);
  async function submit(event:FormEvent){
   event.preventDefault();if(!message.trim()||!auth.user||sending)return;setSending(true);setStatus('');const controller=new AbortController();post.current=controller;
-  try{const note=await auth.api<Note>('/messages',{method:'POST',body:{message,website},authenticated:true,signal:controller.signal});if(note.status!=='pending')throw Error('Missing review state');if(controller.signal.aborted)return;setMessage('');setStatus(zh?'留言已提交，待站主审核后公开展示。':'Your note is submitted and will appear publicly after the owner approves it.');setShowMine(true);setMineAttempt(a=>a+1);}
+  try{const note=await auth.api<Note>('/messages',{method:'POST',body:{message,website},authenticated:true,signal:controller.signal});if(note.status!=='pending')throw Error('Missing review state');if(controller.signal.aborted)return;setMessage('');setStatus(zh?'留言已提交，待站主审核后公开展示。':'Your note is submitted and will appear publicly after the owner approves it.');setShowMine(true);setMineAttempt(a=>a+1);void celebrate();say(zh?'纸条已投递，等待站主审核':'Note submitted for review');}
   catch(e){if(!controller.signal.aborted)setStatus(accountError(e,locale));}
   finally{if(post.current===controller)post.current=null;if(!controller.signal.aborted)setSending(false);}
  }
  const states={pending:zh?'待审核':'Pending review',approved:zh?'已公开':'Published',rejected:zh?'未通过 / 已下架':'Not approved / unpublished'};
  function changePage(next:number){setLoading(true);setPage(next);setAttempt(a=>a+1);}
  return <div className="wall-content wrap"><div className="wall-toolbar glass"><div><Flower2 size={20}/><h2>{zh?'相遇留下的小纸条':'Notes left by fellow explorers'}</h2><span>{pageInfo.total}</span></div><button className="icon-button" aria-label={zh?'刷新公开留言':'Refresh public notes'} onClick={()=>setAttempt(a=>a+1)}><RefreshCw size={18}/></button></div>
-  {loading&&visibleNotes.length===0?<p className="glass wall-empty" role="status">{t.loading}</p>:<>{error&&<p className="glass wall-error" role="status">{zh?'暂时无法更新留言，请稍后刷新。':'Notes could not be updated. Please refresh in a moment.'}</p>}{visibleNotes.length===0?<p className="glass wall-empty">{zh?'风把纸页轻轻翻开，等待第一张留言。':'A quiet page, waiting for its first note.'}</p>:<div className="notes-wall approved-wall">{visibleNotes.map((note,index)=><WallNote key={note.id} note={note} index={index} locale={locale}/>)}</div>}</>}
+  {loading&&visibleNotes.length===0?<><p className="glass wall-empty" role="status">{t.loading}</p><div className="skeleton-grid notes" aria-hidden="true">{Array.from({length:6},(_,i)=><div className="skeleton-note" key={i}><div className="skeleton-line mid"/><div className="skeleton-line"/><div className="skeleton-line short"/></div>)}</div></>:<>{error&&<p className="glass wall-error" role="status">{zh?'暂时无法更新留言，请稍后刷新。':'Notes could not be updated. Please refresh in a moment.'}</p>}{visibleNotes.length===0?<p className="glass wall-empty">{zh?'风把纸页轻轻翻开，等待第一张留言。':'A quiet page, waiting for its first note.'}</p>:<div className="notes-wall approved-wall">{visibleNotes.map((note,index)=><WallNote key={note.id} note={note} index={index} locale={locale}/>)}</div>}</>}
   {pageInfo.totalPages>1&&<nav className="wall-pagination glass" aria-label={zh?'留言分页':'Message pages'} aria-busy={loading}>
    <button type="button" disabled={loading||pageInfo.page<=1} onClick={()=>changePage(pageInfo.page-1)}><ChevronLeft size={16}/>{zh?'上一页':'Previous'}</button>
    <span aria-live="polite">{pageInfo.page} / {pageInfo.totalPages}</span>

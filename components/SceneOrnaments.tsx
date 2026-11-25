@@ -39,7 +39,7 @@ function Butterfly({x, y, scale = 1}: {x: number; y: number; scale?: number}) {
 }
 
 function GardenVine({kind}: {kind: OrnamentKind}) {
-  return <svg className="scene-ornaments-vine" width="290" height="520" viewBox="0 0 290 520" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+  return <svg className="scene-ornaments-vine ink-draw" width="290" height="520" viewBox="0 0 290 520" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <g className="ornament-stem">
       <path d="M-14-8C27 32 15 89 58 123C96 154 68 203 91 247C116 295 72 338 96 385C114 422 102 472 132 517"/>
       <path d="M28 86C74 79 96 48 139 48C167 48 171 68 196 60M80 186C123 163 138 134 174 142M92 274C47 251 34 226 4 223M94 365C137 351 158 320 198 329M105 441C65 421 49 393 13 394"/>
@@ -74,7 +74,7 @@ function GardenVine({kind}: {kind: OrnamentKind}) {
 }
 
 function Constellation({kind}: {kind: OrnamentKind}) {
-  return <svg className="scene-ornaments-sky" width="420" height="280" viewBox="0 0 420 280" fill="none" stroke="currentColor" strokeWidth=".9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+  return <svg className="scene-ornaments-sky ink-draw" width="420" height="280" viewBox="0 0 420 280" fill="none" stroke="currentColor" strokeWidth=".9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <g className="ornament-constellation">
       <path d="M59 71L130 43L173 96L249 67L306 123L374 90M173 96L184 165L249 198L306 123" opacity=".3" strokeDasharray="2 7"/>
       <Star x={59} y={71} size={5}/>
@@ -110,7 +110,7 @@ function Constellation({kind}: {kind: OrnamentKind}) {
 }
 
 function HangingToken({kind}: {kind: OrnamentKind}) {
-  return <svg className="scene-ornaments-token" width="240" height="330" viewBox="0 0 240 330" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+  return <svg className="scene-ornaments-token ink-draw" width="240" height="330" viewBox="0 0 240 330" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <path className="ornament-thread" d="M199-8C170 48 192 89 163 124C149 143 129 143 127 169" strokeWidth=".8" opacity=".65"/>
     <path className="ornament-stem" d="M248 318C208 293 211 253 177 234C148 219 122 232 93 218M211 272C182 280 169 266 152 269M176 234C187 213 171 193 183 175"/>
     <Leaf x={214} y={281} angle={-63} scale={.7}/>
