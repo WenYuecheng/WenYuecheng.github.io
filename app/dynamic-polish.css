@@ -516,7 +516,7 @@
   transition: opacity .45s ease;
 }
 
-.private-image-fade.is-loaded {
+.private-image-fade:not(.admission-emblem).is-loaded {
   opacity: 1;
 }
 
@@ -784,6 +784,56 @@ button.text-link {
 .admission-card,
 .home-invitation {
   position: relative;
+}
+
+.project-card > .border-beam,
+.admission-card > .border-beam,
+.home-invitation > .border-beam {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.admission-card > .admission-emblem.private-image-fade.is-loaded {
+  opacity: .16;
+}
+
+.dark .admission-card > .admission-emblem.private-image-fade.is-loaded {
+  opacity: .22;
+}
+
+@media (min-width: 1251px) {
+  .admission-card > .admission-emblem {
+    inset: auto 12px 16px auto;
+    width: 136px;
+    height: 136px;
+    object-fit: contain;
+    object-position: right bottom;
+  }
+}
+
+@media (max-width: 1250px) {
+  .admission-card > .admission-emblem {
+    inset: 50% 28px auto auto;
+    transform: translateY(-50%);
+    width: auto;
+    max-width: 136px;
+    height: 74%;
+    object-fit: contain;
+    object-position: right center;
+  }
+}
+
+@media (max-width: 600px) {
+  .admission-card > .admission-emblem {
+    inset: 50% 14px auto auto;
+    transform: translateY(-50%);
+    width: auto;
+    max-width: 92px;
+    height: 66%;
+    object-fit: contain;
+    object-position: right center;
+  }
 }
 
 .border-beam {
