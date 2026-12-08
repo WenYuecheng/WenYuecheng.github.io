@@ -1,4 +1,3 @@
-import {OpeningSound} from './EarlyAudio';
 import config from '../public/opening/scene.json';
 import {parseOpeningScene} from '../lib/opening';
 

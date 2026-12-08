@@ -5,7 +5,6 @@ import {ArrowRight} from 'lucide-react';
 import {OPENING_DURATION,parseOpeningScene,projectOpeningPoint,type OpeningScene as Scene} from '../lib/opening';
 
 import {useIdentity} from './PrivateContent';
-import {OpeningSound} from './EarlyAudio';
 import {OpeningMist} from './OpeningMist';
 export function OpeningScene(){
  const {name}=useIdentity();
@@ -81,12 +80,12 @@ export function OpeningScene(){
   if(!scene?.video||!video||!root)return;
   if(video.getAttribute('src')!==scene.video)video.src=scene.video;
   const audio=document.getElementById('site-audio') as HTMLAudioElement|null;audio?.pause();
-  const sound=root.querySelector<HTMLButtonElement>('.opening-video-sound'),html=document.documentElement;
+  const html=document.documentElement;
   const touchBrowser=/iPhone|iPad|iPod|MicroMessenger/i.test(navigator.userAgent)||navigator.maxTouchPoints>0;
-  let disposed=false,started=false,userMuted=false,attempt=0,pending=false,gestureBlocked=false,resumeAfterHidden=false,mediaFailed=false;
+  let disposed=false,started=false,attempt=0,pending=false,gestureBlocked=false,resumeAfterHidden=false,mediaFailed=false;
   const timedAnimations=()=>root.getAnimations({subtree:true}).filter(a=>Number(a.effect?.getTiming().duration)===OPENING_DURATION);
   const align=(paused:boolean)=>{for(const animation of timedAnimations()){animation.currentTime=video.currentTime*1000;if(paused)animation.pause();else animation.play();}};
-  const soundState=()=>{if(disposed)return;html.dataset.openingSound=!video.paused&&!video.muted?'playing':'blocked';sound?.setAttribute('aria-pressed',String(!video.muted&&!video.paused));};
+  const soundState=()=>{if(disposed)return;html.dataset.openingSound=!video.paused&&!video.muted?'playing':'blocked';};
   const phase=(value:typeof videoPhase)=>{if(!disposed)setVideoPhase(value);};
   const playing=()=>{
    if(disposed)return;pending=false;gestureBlocked=false;mediaFailed=false;root.dataset.media='video';root.inert=false;html.dataset.opening='playing';
@@ -101,7 +100,7 @@ export function OpeningScene(){
     if(!reload){failed();return;}
     mediaFailed=false;video.load();phase('loading');
    }
-   video.hidden=false;video.muted=!withSound;if(withSound)userMuted=false;
+   video.hidden=false;video.muted=!withSound;
    pending=true;
    // Keep play() directly in the tap/bridge event; awaiting anything first loses iOS activation.
    void video.play().then(()=>{
@@ -116,10 +115,10 @@ export function OpeningScene(){
    });
   };
   requestVideo.current=sound=>play(sound,true);
-  const toggleSound=()=>{if(video.muted||video.paused){if(audio)audio.dataset.userPaused='0';play(true,true);}else{userMuted=true;if(audio)audio.dataset.userPaused='1';video.muted=true;soundState();}};
   const unlock=(event:Event)=>{
-   if(event.target instanceof Element&&event.target.closest('.opening-sound,.opening-skip,.opening-play-button'))return;
-   if(!userMuted&&(video.paused||video.muted))play(true,true);
+   if(event instanceof KeyboardEvent&&event.key==='Escape')return;
+   if(event.target instanceof Element&&event.target.closest('.opening-skip,.opening-play-button'))return;
+   if(video.paused||video.muted)play(true,true);
   };
   const bridge=()=>{if(!disposed&&video.paused)play(false);};
   const canPlay=()=>{if(!disposed&&!mediaFailed&&!video.error&&video.paused&&!pending&&!gestureBlocked)play(false);};
@@ -129,10 +128,10 @@ export function OpeningScene(){
   const adjust=()=>{if(disposed)return;for(const animation of timedAnimations())if(Math.abs(Number(animation.currentTime)-video.currentTime*1000)>180)animation.currentTime=video.currentTime*1000;};
   const visibility=()=>{
    if(document.hidden){resumeAfterHidden=!video.paused;if(resumeAfterHidden)video.pause();}
-   else if(resumeAfterHidden){resumeAfterHidden=false;play(!video.muted&&!userMuted);}
+   else if(resumeAfterHidden){resumeAfterHidden=false;play(!video.muted);}
   };
   for(const [event,handler] of [['playing',playing],['waiting',waiting],['pause',paused],['canplay',canPlay],['timeupdate',adjust],['ended',ended],['error',failed],['volumechange',soundState]] as const)video.addEventListener(event,handler);
-  sound?.addEventListener('click',toggleSound);document.addEventListener('click',unlock);document.addEventListener('touchend',unlock,{passive:true});document.addEventListener('WeixinJSBridgeReady',bridge);document.addEventListener('visibilitychange',visibility);
+  document.addEventListener('click',unlock);document.addEventListener('touchend',unlock,{passive:true});document.addEventListener('keydown',unlock);document.addEventListener('WeixinJSBridgeReady',bridge);document.addEventListener('visibilitychange',visibility);
   video.setAttribute('webkit-playsinline','true');video.defaultMuted=true;video.muted=true;video.volume=.65;
   try{video.currentTime=0;}catch{/* A newly loaded video already starts at zero. */}
   root.inert=false;root.dataset.media='loading';html.dataset.opening='playing';phase('loading');align(true);
@@ -140,9 +139,8 @@ export function OpeningScene(){
   play(!touchBrowser);
   return()=>{
    disposed=true;attempt++;requestVideo.current=()=>{};
-   if(userMuted&&audio)audio.dataset.userPaused='1';
    for(const [event,handler] of [['playing',playing],['waiting',waiting],['pause',paused],['canplay',canPlay],['timeupdate',adjust],['ended',ended],['error',failed],['volumechange',soundState]] as const)video.removeEventListener(event,handler);
-   sound?.removeEventListener('click',toggleSound);document.removeEventListener('click',unlock);document.removeEventListener('touchend',unlock);document.removeEventListener('WeixinJSBridgeReady',bridge);document.removeEventListener('visibilitychange',visibility);
+   document.removeEventListener('click',unlock);document.removeEventListener('touchend',unlock);document.removeEventListener('keydown',unlock);document.removeEventListener('WeixinJSBridgeReady',bridge);document.removeEventListener('visibilitychange',visibility);
    video.autoplay=false;video.pause();video.removeAttribute('src');video.load();delete html.dataset.openingSound;
   };
  },[scene]);
@@ -162,6 +160,6 @@ export function OpeningScene(){
   <div className="opening-sun-dust" aria-hidden="true">{Array.from({length:10},(_,i)=><i key={i} style={{left:`${(i*23+9)%100}%`,top:`${(i*31+17)%100}%`,animationDelay:`${i*.17}s`}}/>)}</div>
   <div className="opening-title-block"><div className="opening-site-title">{name}</div><p className="opening-welcome">{zh?'雾散之后，光会进来。':'Where the mist clears, light finds a way.'}</p></div>
   {scene.video&&videoPhase!=='playing'&&<div className="opening-play-prompt"><strong>Eugene</strong><p role="status">{videoPhase==='error'?(zh?'视频暂时没加载好，再试一下吧。':'The video could not load. Give it another try.'):(videoPhase==='buffering'?(zh?'视频正在缓冲，稍等一下…':'Buffering the video…'):(zh?'正在准备开屏视频，点一下也可以开始。':'Preparing the opening video. You can tap to start.'))}</p><button type="button" className="opening-play-button" onClick={()=>requestVideo.current(true)}>{videoPhase==='error'?(zh?'重新加载视频':'Retry video'):(zh?'点击播放开屏':'Play opening video')}<ArrowRight size={18}/></button></div>}
-  <OpeningSound video={Boolean(scene.video)}/><button className="opening-skip" onClick={()=>finishRef.current()}>{zh?'跳过动画':'Skip intro'}<ArrowRight size={16}/></button>
+  <button className="opening-skip" onClick={()=>finishRef.current()}>{zh?'跳过动画':'Skip intro'}<ArrowRight size={16}/></button>
  </div>;
 }

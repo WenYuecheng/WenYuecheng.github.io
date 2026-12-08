@@ -67,12 +67,12 @@ test('fog clears from the right before the left and completely dissolves, with s
  await page.screenshot({path:`test-results/mist-clear-${info.project.name}.png`});
  const light=await scene.evaluate(el=>{const r=el.getBoundingClientRect(),image=el.querySelector<HTMLImageElement>('.opening-art')!,style=getComputedStyle(el),s=(r.width<=600?Math.min:Math.max)(r.width/image.naturalWidth,r.height/image.naturalHeight);return {x:parseFloat(style.getPropertyValue('--opening-sun-x')),y:parseFloat(style.getPropertyValue('--opening-sun-y')),ex:image.naturalWidth*s*.94+(r.width-image.naturalWidth*s)*.5,ey:image.naturalHeight*s*.67+(r.height-image.naturalHeight*s)*.5};});
  expect(light.x).toBeCloseTo(light.ex,1);expect(light.y).toBeCloseTo(light.ey,1);
- await expect(page.locator('.opening-skip')).toBeInViewport();await expect(page.locator('.opening-sound')).toBeInViewport();
+ await expect(page.locator('.opening-skip')).toBeInViewport();await expect(page.locator('.opening-sound')).toHaveCount(0);
  await expect(page.locator('.opening-title-block')).toBeInViewport();
  await page.keyboard.press('Escape');await expect(scene).toHaveCount(0);
 });
 
-test('supplied video plays its original soundtrack without overlapping the site music',async({page})=>{
+test('supplied video plays its original soundtrack by default with no mute toggle',async({page},info)=>{
  // The production static host supports byte ranges; the Python preview does not.
  const audio=await readFile('public/music/cant-give-up.mp3');
  await page.route('**/music/cant-give-up.mp3',route=>{
@@ -83,14 +83,15 @@ test('supplied video plays its original soundtrack without overlapping the site 
  });
  await page.goto('/',{waitUntil:'domcontentloaded'});const root=page.locator('.opening-scene'),video=page.locator('.opening-video');
  await expect(root).toHaveAttribute('data-media','video');
+ await expect(page.locator('.opening-sound')).toHaveCount(0);
  await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(.2);
- if(await video.evaluate(v=>(v as HTMLVideoElement).muted))await page.locator('.opening-sound').click();
+ if(info.project.name==='desktop')expect(await video.evaluate(v=>(v as HTMLVideoElement).muted)).toBe(false);
+ if(await video.evaluate(v=>(v as HTMLVideoElement).muted))await root.click({position:{x:24,y:24}});
  expect(await video.evaluate(v=>({muted:(v as HTMLVideoElement).muted,volume:(v as HTMLVideoElement).volume,width:(v as HTMLVideoElement).videoWidth,duration:(v as HTMLVideoElement).duration}))).toMatchObject({muted:false,volume:.65,width:1280});
  expect(await video.evaluate(v=>(v as HTMLVideoElement).duration)).toBeCloseTo(10,1);
  expect(await page.locator('#site-audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(true);
  await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
- await page.locator('.opening-sound').click();expect(await video.evaluate(v=>(v as HTMLVideoElement).muted)).toBe(true);
- await page.locator('.opening-sound').click();expect(await video.evaluate(v=>(v as HTMLVideoElement).muted)).toBe(false);
+ await root.click({position:{x:24,y:24}});expect(await video.evaluate(v=>(v as HTMLVideoElement).muted)).toBe(false);
  await page.keyboard.press('Escape');await expect(root).toHaveCount(0);
  if(await page.locator('#site-audio').evaluate(a=>(a as HTMLAudioElement).paused))await page.getByRole('button',{name:'Play music',exact:true}).click();
  await expect.poll(()=>page.locator('#site-audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(false);
@@ -109,8 +110,10 @@ test('a first-load network error keeps a retry action and recovers the actual vi
 test('blocked video sound still permits motion and a real click enables the supplied soundtrack',async({page})=>{
  await page.addInitScript(()=>{const play=HTMLMediaElement.prototype.play;let clicked=false;document.addEventListener('click',()=>{clicked=true;},true);HTMLMediaElement.prototype.play=function(){if(this instanceof HTMLVideoElement&&!this.muted&&!clicked)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));return play.call(this);};});
  await page.goto('/',{waitUntil:'domcontentloaded'});await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video');
+ await expect(page.locator('.opening-sound')).toHaveCount(0);
  await expect(page.locator('html')).toHaveAttribute('data-opening-sound','blocked');
- await page.locator('.opening-sound').click();await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
+ await page.locator('.opening-scene').click({position:{x:24,y:24}});await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
+ await page.locator('.opening-scene').click({position:{x:24,y:24}});await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
  await page.keyboard.press('Escape');
 });
 
@@ -213,14 +216,13 @@ test('slow video offers a play action while waiting for the first real frame',as
 });
 
 
-test('an explicit intro mute stays muted when entering the home page',async({page})=>{
+test('opening soundtrack stays unmuted without a toggle control when entering the home page',async({page})=>{
  await page.goto('/',{waitUntil:'domcontentloaded'});await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video');
- if(await page.locator('.opening-video').evaluate(v=>(v as HTMLVideoElement).muted))await page.locator('.opening-sound').click();
+ await expect(page.locator('.opening-sound')).toHaveCount(0);
+ if(await page.locator('.opening-video').evaluate(v=>(v as HTMLVideoElement).muted))await page.locator('.opening-scene').click({position:{x:24,y:24}});
  await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
- await page.locator('.opening-sound').click();await expect(page.locator('html')).toHaveAttribute('data-opening-sound','blocked');
+ await page.locator('.opening-scene').click({position:{x:24,y:24}});await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
  await page.keyboard.press('Escape');await expect(page.locator('.opening-scene')).toHaveCount(0);
- expect(await page.locator('#site-audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(true);
- await page.waitForTimeout(250);expect(await page.locator('#site-audio').evaluate(a=>(a as HTMLAudioElement).paused)).toBe(true);
 });
 
 
