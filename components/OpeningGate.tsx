@@ -36,11 +36,10 @@ let season=month>=3&&month<=5?'spring':month>=6&&month<=8?'summer':month>=9&&mon
 try{
 root.classList.toggle('dark',localStorage.getItem('yuecheng-theme')==='dark');
 const savedMotion=localStorage.getItem('yuecheng-motion');
-const savedTier=localStorage.getItem('yuecheng-motion-tier');
 const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-const off=reduced||savedMotion==='off'||savedTier==='static';
+const off=reduced||savedMotion==='off';
 root.dataset.motion=off?'off':'on';
-root.dataset.motionTier=off?'static':(savedTier==='lite'||savedTier==='immersive'?savedTier:(innerWidth<768?'lite':'immersive'));
+root.dataset.motionTier=off?'static':'immersive';
 const sp=localStorage.getItem('yuecheng-season');
 if(sp==='spring'||sp==='summer'||sp==='autumn'||sp==='winter')season=sp;
 root.dataset.sfx=localStorage.getItem('yuecheng-sfx')==='on'?'on':'off';

@@ -33,8 +33,8 @@ The six additional scene states have desktop/mobile WebPs in `public/images/scen
 
 ## "A Letter Through the Seasons" layered & multi-pose assets — 2026-12-12
 
-Fourteen original style-matched anime layers and companion pose variations generated with the built-in image generator and processed via `scripts/build-layered-assets.mjs` (`pnpm assets:layers`):
+Thirteen original style-matched anime layers and companion pose variations generated with the built-in image generator and processed via `scripts/build-layered-assets.mjs` (`pnpm assets:layers`):
 
-- **Home 2.5D window study layers (`public/images/layers/home/`)**: unobstructed `exterior-day.webp` and `exterior-night.webp` (1536×1024), seasonal overhanging foreground branches `branch-spring.webp`, `branch-summer.webp`, `branch-autumn.webp`, `branch-winter.webp` (960×720 RGBA WebP), and interactive desk props `desk-fox.webp` (320×320 RGBA WebP) and `desk-letters.webp` (360×280 RGBA WebP).
+- **Home 2.5D window study layers (`public/images/layers/home/`)**: unobstructed `exterior-day.webp` and `exterior-night.webp` (1536×1024), seasonal overhanging foreground branches `branch-spring.webp`, `branch-summer.webp`, `branch-autumn.webp`, `branch-winter.webp` (960×720 RGBA WebP), and interactive desk prop `desk-letters.webp` (360×280 RGBA WebP).
 - **Multi-pose companion sprites (`public/images/companion/`)**: contextual 640×640 transparent RGBA WebPs aligned to `pink-front-pen.webp` — `pink-blink.webp`, `pink-wave.webp`, `pink-sleep.webp`, `pink-read.webp`, `pink-write.webp`, and `pink-music.webp`.
-- All fourteen shipped WebP files total ~1.23 MB on disk; raw master files stay in `artwork/originals/letter-seasons/` (ignored by Git and excluded from `out/`).
+- The 13 processed WebP files ship with the site. Raw master files stay in `artwork/originals/letter-seasons/` (ignored by Git and excluded from `out/`).

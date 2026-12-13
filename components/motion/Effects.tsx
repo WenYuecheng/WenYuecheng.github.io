@@ -10,8 +10,8 @@ import {usePathname} from 'next/navigation';
 const motionOn = () => !matchMedia('(prefers-reduced-motion: reduce)').matches && document.documentElement.dataset.motion !== 'off';
 const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-const SPOT = '.reading-card,.project-card,.interest-card,.update-card,.pinned-note,.feature-card,.contact-cards>.glass,.guestbook-invitation';
-const TILT = '.project-card';
+const SPOT = '.project-card,.photo-print-card,.postage-stamp-card,.guestbook-invitation';
+const TILT = '.project-card,.photo-print-card';
 const MAGNET = '.portrait-socials a,.portrait-socials button,.hero-actions .button,.home-invitation .button';
 const REVEAL = '.reading-card,.update-card,.project-card,.interest-card,.pinned-note,.feature-card,.journal-section-heading,.contact-cards>*,.education-card,.home-invitation,.walkthrough,.detail-section';
 

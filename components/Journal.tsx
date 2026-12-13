@@ -45,10 +45,10 @@ import { useMotionEnabled } from './motion/MotionProvider';
 import { ReadingDrawer } from './ReadingDrawer';
 import {
   EmptyStationeryDesk,
-  formatBeijingDate,
   PostcardUpdateCard,
   TimePostOfficeTimeline,
 } from './TimePostOffice';
+import { formatBeijingDate } from '../lib/beijing-date';
 import { say } from '../lib/fx';
 import { sfxPageTurn, sfxWindChime } from '../lib/sound';
 

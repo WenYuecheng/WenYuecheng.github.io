@@ -2,6 +2,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { detectSeason, SEASON_LABELS, type Season } from '../lib/environment';
 import type { Locale } from '../data/site';
+import { formatBeijingDate, formatMonthStamp } from '../lib/beijing-date';
 import { sfxPageTurn } from '../lib/sound';
 
 export type PostUpdate = {
@@ -10,35 +11,6 @@ export type PostUpdate = {
   createdAt: string;
   updatedAt: string;
 };
-
-export function formatBeijingDate(value: string, locale: Locale) {
-  return new Date(value).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-GB', {
-    year: 'numeric',
-    month: locale === 'zh' ? 'long' : 'short',
-    day: 'numeric',
-    timeZone: 'Asia/Shanghai',
-  });
-}
-
-function formatMonthStamp(value: string, locale: Locale): { key: string; label: string } {
-  const d = new Date(value);
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
-    timeZone: 'Asia/Shanghai',
-  }).format(d);
-  const [yr, mo] = parts.split('-');
-  const key = `${yr}-${mo}`;
-  const label =
-    locale === 'zh'
-      ? `${yr} 年 ${Number(mo)} 月`
-      : d.toLocaleDateString('en-GB', {
-          year: 'numeric',
-          month: 'long',
-          timeZone: 'Asia/Shanghai',
-        });
-  return { key, label };
-}
 
 function PostalMark({ season }: { season: Season }) {
   return (

@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import {
@@ -13,6 +14,9 @@ import { OpeningMist } from './OpeningMist';
 
 export const REPLAY_OPENING_EVENT = 'opening:replay';
 
+let cachedOpeningConfig: Scene | null = null;
+let cachedOpeningArtSize: { width: number; height: number } | null = null;
+
 export function OpeningScene() {
   const { name } = useIdentity();
   const pathname = usePathname();
@@ -21,24 +25,26 @@ export function OpeningScene() {
   const [handoff, setHandoff] = useState(false);
   const [artSize, setArtSize] = useState({ width: 1536, height: 1024 });
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const [soundBlocked, setSoundBlocked] = useState(false);
   const finishRef = useRef<(immediate?: boolean) => void>(() => {});
   const initialPath = useRef(pathname);
   const [videoPhase, setVideoPhase] = useState<'loading' | 'awaiting' | 'buffering' | 'error' | 'playing'>('loading');
   const requestVideo = useRef<(sound: boolean) => void>(() => {});
   const videoRef = useRef<HTMLVideoElement>(null);
-  const replayContext = useRef<{ scrollY: number; resumeAudio: boolean } | null>(null);
+  const replayContext = useRef<{ scrollY: number } | null>(null);
   const [replayNonce, setReplayNonce] = useState(0);
 
   const startReplay = useCallback(() => {
     const html = document.documentElement;
     if (['pending', 'playing', 'replaying'].includes(html.dataset.opening || '')) return;
     const audio = document.getElementById('site-audio') as HTMLAudioElement | null;
-    const wasPlaying = !!audio && !audio.paused;
-    if (wasPlaying) audio.pause();
-    replayContext.current = { scrollY: window.scrollY, resumeAudio: wasPlaying };
+    audio?.pause();
+    replayContext.current = { scrollY: window.scrollY };
     html.dataset.opening = 'replaying';
     setHandoff(false);
-    setReplayNonce(n => n + 1);
+    setSoundBlocked(false);
+    // For a cached replay, mount and start the video within the actual user gesture.
+    flushSync(() => setReplayNonce(n => n + 1));
   }, []);
 
   useEffect(() => {
@@ -46,7 +52,7 @@ export function OpeningScene() {
     return () => window.removeEventListener(REPLAY_OPENING_EVENT, startReplay);
   }, [startReplay]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const html = document.documentElement;
     const isReplaying = replayNonce > 0 && html.dataset.opening === 'replaying';
 
@@ -79,7 +85,16 @@ export function OpeningScene() {
           .then(raw => {
             if (shortDone) return;
             const cfg = parseOpeningScene(raw);
-            if (!cfg) completeShort();
+            if (!cfg) {
+              completeShort();
+              return;
+            }
+            cachedOpeningConfig = cfg;
+            const img = new Image();
+            img.onload = () => {
+              cachedOpeningArtSize = { width: img.naturalWidth, height: img.naturalHeight };
+            };
+            img.src = cfg.image;
           })
           .catch(() => completeShort());
         const onEsc = (e: KeyboardEvent) => {
@@ -115,6 +130,7 @@ export function OpeningScene() {
       unlock = undefined;
       document.documentElement.dataset.opening = 'complete';
       setHandoff(false);
+      setSoundBlocked(false);
       setScene(null);
       setReady(false);
 
@@ -123,12 +139,6 @@ export function OpeningScene() {
         replayContext.current = null;
         requestAnimationFrame(() => {
           window.scrollTo({ top: ctx.scrollY, behavior: 'instant' });
-          if (ctx.resumeAudio) {
-            const audio = document.getElementById('site-audio') as HTMLAudioElement | null;
-            if (audio && audio.dataset.userPaused !== '1') {
-              void audio.play().catch(() => {});
-            }
-          }
         });
       }
     };
@@ -152,7 +162,33 @@ export function OpeningScene() {
 
     finishRef.current = finish;
 
+    const activateScene = (config: Scene, dims: { width: number; height: number }) => {
+      if (cancelled || !mayPlay()) return;
+      const overflow = document.body.style.overflow;
+      const content = document.querySelector<HTMLElement>('.site-experience');
+      const previousInert = content?.inert;
+      const focused = document.activeElement;
+      document.body.style.overflow = 'hidden';
+      if (content) content.inert = true;
+      unlock = () => {
+        document.body.style.overflow = overflow;
+        if (content) content.inert = previousInert ?? false;
+        if (focused instanceof HTMLElement && document.contains(focused)) {
+          focused.focus({ preventScroll: true });
+        }
+      };
+      setArtSize(dims);
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+      setScene(config);
+      setReady(true);
+      if (!config.video) ending = setTimeout(() => finish(false), OPENING_DURATION);
+    };
+
     const load = async () => {
+      if (isReplaying && cachedOpeningConfig && cachedOpeningArtSize) {
+        activateScene(cachedOpeningConfig, cachedOpeningArtSize);
+        return;
+      }
       try {
         const response = await fetch('/opening/scene.json', {
           signal: controller.signal,
@@ -174,25 +210,10 @@ export function OpeningScene() {
           image.fetchPriority = 'high';
           image.src = config.image;
         });
-        if (cancelled || !mayPlay()) return;
-        const overflow = document.body.style.overflow;
-        const content = document.querySelector<HTMLElement>('.site-experience');
-        const previousInert = content?.inert;
-        const focused = document.activeElement;
-        document.body.style.overflow = 'hidden';
-        if (content) content.inert = true;
-        unlock = () => {
-          document.body.style.overflow = overflow;
-          if (content) content.inert = previousInert ?? false;
-          if (focused instanceof HTMLElement && document.contains(focused)) {
-            focused.focus({ preventScroll: true });
-          }
-        };
-        setArtSize({ width: openFrame.naturalWidth, height: openFrame.naturalHeight });
-        setViewport({ width: window.innerWidth, height: window.innerHeight });
-        setScene(config);
-        setReady(true);
-        if (!config.video) ending = setTimeout(() => finish(false), OPENING_DURATION);
+        const dims = { width: openFrame.naturalWidth, height: openFrame.naturalHeight };
+        cachedOpeningConfig = config;
+        cachedOpeningArtSize = dims;
+        activateScene(config, dims);
       } catch {
         finish(true);
       }
@@ -247,7 +268,7 @@ export function OpeningScene() {
     }
   }, [scene]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const video = videoRef.current;
     const root = video?.closest<HTMLElement>('.opening-scene');
     if (!scene?.video || !video || !root) return;
@@ -256,8 +277,7 @@ export function OpeningScene() {
     audio?.pause();
     const html = document.documentElement;
     const isReplaying = html.dataset.opening === 'replaying';
-    const touchBrowser =
-      /iPhone|iPad|iPod|MicroMessenger/i.test(navigator.userAgent) || navigator.maxTouchPoints > 0;
+    const touchBrowser = /iPhone|iPad|iPod|MicroMessenger/i.test(navigator.userAgent);
     let disposed = false;
     let started = false;
     let attempt = 0;
@@ -279,7 +299,9 @@ export function OpeningScene() {
     };
     const soundState = () => {
       if (disposed) return;
-      html.dataset.openingSound = !video.paused && !video.muted ? 'playing' : 'blocked';
+      const audible = !video.paused && !video.muted;
+      html.dataset.openingSound = audible ? 'playing' : 'blocked';
+      setSoundBlocked(!video.paused && video.muted);
     };
     const phase = (value: typeof videoPhase) => {
       if (!disposed) setVideoPhase(value);
@@ -360,13 +382,17 @@ export function OpeningScene() {
     requestVideo.current = sound => play(sound, true);
     const unlock = (event: Event) => {
       if (event instanceof KeyboardEvent && event.key === 'Escape') return;
+      if (event.type === 'pointerdown' && (event as PointerEvent).pointerType !== 'mouse') return;
+      if (event.type === 'pointerup' && (event as PointerEvent).pointerType === 'mouse') return;
       if (
         event.target instanceof Element &&
         event.target.closest('.opening-skip,.opening-play-button')
       ) {
         return;
       }
-      if (video.paused || video.muted) play(true, true);
+      if (video.paused || video.muted) {
+        play(true, mediaFailed || Boolean(video.error));
+      }
     };
     const bridge = () => {
       if (!disposed && video.paused) play(false);
@@ -419,14 +445,17 @@ export function OpeningScene() {
     ] as const) {
       video.addEventListener(event, handler);
     }
+    document.addEventListener('pointerdown', unlock);
+    document.addEventListener('pointerup', unlock);
     document.addEventListener('click', unlock);
     document.addEventListener('touchend', unlock, { passive: true });
     document.addEventListener('keydown', unlock);
     document.addEventListener('WeixinJSBridgeReady', bridge);
     document.addEventListener('visibilitychange', visibility);
     video.setAttribute('webkit-playsinline', 'true');
-    video.defaultMuted = true;
-    video.muted = true;
+    const tryUnmuted = !touchBrowser || isReplaying;
+    video.defaultMuted = !tryUnmuted;
+    video.muted = !tryUnmuted;
     video.volume = 0.65;
     try {
       video.currentTime = 0;
@@ -438,7 +467,7 @@ export function OpeningScene() {
     if (!isReplaying) html.dataset.opening = 'playing';
     phase('loading');
     align(true);
-    play(!touchBrowser);
+    play(tryUnmuted);
     return () => {
       disposed = true;
       attempt++;
@@ -455,6 +484,8 @@ export function OpeningScene() {
       ] as const) {
         video.removeEventListener(event, handler);
       }
+      document.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('pointerup', unlock);
       document.removeEventListener('click', unlock);
       document.removeEventListener('touchend', unlock);
       document.removeEventListener('keydown', unlock);
@@ -507,8 +538,6 @@ export function OpeningScene() {
             className="opening-video"
             src={scene.video}
             poster={scene.image}
-            autoPlay
-            muted
             playsInline
             preload="auto"
             disablePictureInPicture
@@ -540,6 +569,11 @@ export function OpeningScene() {
           {zh ? '雾散之后，光会进来。' : 'Where the mist clears, light finds a way.'}
         </p>
       </div>
+      {scene.video && videoPhase === 'playing' && soundBlocked && !handoff && (
+        <p className="opening-audio-hint" role="status" aria-live="polite">
+          {zh ? '✦ 轻触任意处聆听晨光原声' : '✦ Tap anywhere for morning soundtrack'}
+        </p>
+      )}
       {scene.video && videoPhase !== 'playing' && !handoff && (
         <div className="opening-play-prompt">
           <strong>Eugene</strong>

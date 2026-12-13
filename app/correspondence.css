@@ -239,7 +239,7 @@ html[data-motion=off] .scene-ornaments *,html[data-motion=off] .journal-emblem *
 .hero:has(.envelope-invitation.is-opening) .envelope-seal{animation:letter-seal-release .45s ease-out forwards}
 @keyframes letter-breathe{0%,75%,100%{transform:translateY(0)}85%{transform:translateY(-2px)}}
 @keyframes letter-twinkle{0%,100%{opacity:.45;transform:scale(.8) rotate(-8deg)}50%{opacity:1;transform:scale(1.12) rotate(8deg)}}
-@keyframes letter-unseal{to{transform:rotateX(155deg)}}
+@keyframes letter-unseal{to{transform:rotateX(155deg) scaleY(.32)}}
 @keyframes letter-seal-release{to{transform:translateY(-25px) scale(.8);opacity:0}}
 html[data-motion=off] .envelope-invitation *,html[data-motion=off] .hero:has(.envelope-invitation.is-opening) .envelope-flap,html[data-motion=off] .hero:has(.envelope-invitation.is-opening) .envelope-seal{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){.envelope-invitation *,.hero:has(.envelope-invitation.is-opening) .envelope-flap,.hero:has(.envelope-invitation.is-opening) .envelope-seal{animation:none!important;transition:none!important}}

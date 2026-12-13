@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { subscribeRaf } from '../lib/raf-hub';
 import { useEnvironment } from './EnvironmentProvider';
 
 /**
  * Localized Three.js WebGL shader canvas rendering lake water ripples, sun/moon shimmer,
  * and gentle pointer wave disturbance over the exterior lake horizon.
- * Lazy-loaded strictly in 'immersive' mode; unmounts cleanly in 'lite' and 'static' modes
+ * Lazy-loaded strictly in 'immersive' mode; unmounts cleanly in static mode
  * and pauses rendering when the tab enters the background.
  */
 export function LakeWaterCanvas({ pointerX = 0, pointerY = 0 }: { pointerX?: number; pointerY?: number }) {
@@ -15,18 +16,15 @@ export function LakeWaterCanvas({ pointerX = 0, pointerY = 0 }: { pointerX?: num
 
   pointerRef.current = {
     x: 0.5 + pointerX * 0.35,
-    y: 0.5 + pointerY * 0.35,
+    y: 0.5 - pointerY * 0.35,
   };
 
   useEffect(() => {
     if (motionTier !== 'immersive' || dark === null) return;
     const host = hostRef.current;
     if (!host) return;
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (conn?.saveData) return;
 
     let disposed = false;
-    let frameId = 0;
     let startedThree = false;
     let cleanupThree: (() => void) | null = null;
     const html = document.documentElement;
@@ -42,11 +40,10 @@ export function LakeWaterCanvas({ pointerX = 0, pointerY = 0 }: { pointerX?: num
 
         let renderer: import('three').WebGLRenderer;
         try {
-          renderer = new THREE.WebGLRenderer({
-            alpha: true,
-            antialias: false,
-            powerPreference: 'low-power',
-          });
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('webgl2', { alpha: true, powerPreference: 'low-power' });
+          if (!context) return;
+          renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true });
         } catch {
           return;
         }
@@ -105,29 +102,35 @@ export function LakeWaterCanvas({ pointerX = 0, pointerY = 0 }: { pointerX?: num
 
             void main() {
               vec2 uv = vUv;
-              // Perspective foreshortening: distant ripples near top, broader ripples near bottom
-              float depth = mix(18.0, 5.5, uv.y);
-              float wave1 = sin(uv.x * depth * 2.4 + uTime * 1.35 + sin(uv.y * 14.0 + uTime * 0.7));
-              float wave2 = cos(uv.x * depth * 1.7 - uTime * 1.05 + uv.y * 22.0);
-              float ripple = (wave1 * 0.55 + wave2 * 0.45);
+              // Perspective foreshortening: distant tight wavelets near top, broader ripples near foreground
+              float depth = mix(5.2, 22.0, uv.y);
+              float wave1 = sin(uv.x * depth * 2.5 + uTime * 1.45 + sin(uv.y * 15.0 + uTime * 0.78));
+              float wave2 = cos(uv.x * depth * 1.85 - uTime * 1.15 + uv.y * 24.0);
+              float wave3 = sin((uv.x * 1.4 + uv.y * 0.9) * depth * 1.6 + uTime * 1.85);
+              float ripple = wave1 * 0.45 + wave2 * 0.35 + wave3 * 0.2;
+              float caustics = pow(max(0.0, 1.0 - abs(wave1 - wave2)), 3.2);
 
-              // Pointer wave ring
-              float dist = distance(uv, vec2(clamp(uPointer.x, 0.1, 0.9), 0.5));
-              float ring = sin(dist * 38.0 - uTime * 3.2) * exp(-dist * 5.5);
+              // Pointer concentric water ripples & wake sheen
+              float dist = distance(uv, vec2(clamp(uPointer.x, 0.08, 0.92), clamp(uPointer.y, 0.22, 0.78)));
+              float ring1 = sin(dist * 42.0 - uTime * 3.6) * exp(-dist * 5.2);
+              float ring2 = sin(dist * 24.0 - uTime * 2.4) * exp(-dist * 3.8) * 0.45;
+              float ring = ring1 + ring2;
 
-              // Reflection column aligned with the sunrise/moonlight corridor
+              // Sun/Moon reflection corridor with golden/silver caustic glints
               float sunX = mix(0.44, 0.66, uNight);
-              float corridor = exp(-pow((uv.x - sunX) * mix(4.6, 5.4, uv.y), 2.0));
-              float sparkle = smoothstep(0.32, 0.96, ripple * 0.5 + 0.5 + ring * 0.35) * corridor;
+              float offsetX = (uv.x - sunX) * mix(4.2, 5.0, uv.y);
+              float corridor = exp(-offsetX * offsetX);
+              float glint = smoothstep(0.58, 0.98, ripple * 0.5 + 0.5 + caustics * 0.42 + ring * 0.38) * corridor;
+              float spec = pow(glint, 1.65) * 1.15;
 
-              // Soft vertical edge feather so water blends invisibly into the painted lake
-              float edgeY = smoothstep(0.0, 0.28, uv.y) * smoothstep(1.0, 0.68, uv.y);
-              float edgeX = smoothstep(0.0, 0.12, uv.x) * smoothstep(1.0, 0.22, uv.x);
+              // Soft edge feathering so lake water melts invisibly into the painted skyline & banks
+              float edgeY = smoothstep(0.0, 0.26, uv.y) * (1.0 - smoothstep(0.66, 1.0, uv.y));
+              float edgeX = smoothstep(0.0, 0.12, uv.x) * (1.0 - smoothstep(0.22, 1.0, uv.x));
               float mask = edgeY * edgeX;
 
-              vec3 col = mix(uWaterTint, uSunColor, clamp(sparkle * 1.25 + 0.25, 0.0, 1.0));
-              float alpha = mask * (sparkle * mix(0.38, 0.48, uNight) + abs(ring) * 0.14);
-              gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.55));
+              vec3 col = mix(uWaterTint, uSunColor, clamp(glint * 1.15 + spec * 0.5 + 0.22, 0.0, 1.0));
+              float alpha = mask * (glint * mix(0.42, 0.52, uNight) + caustics * corridor * 0.16 + abs(ring) * 0.18);
+              gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.64));
             }
           `,
         });
@@ -136,24 +139,12 @@ export function LakeWaterCanvas({ pointerX = 0, pointerY = 0 }: { pointerX?: num
         scene.add(quad);
 
         const start = performance.now();
-        const render = (now: number) => {
-          if (disposed) return;
-          frameId = window.requestAnimationFrame(render);
-          if (
-            document.hidden ||
-            document.documentElement.dataset.motion === 'off' ||
-            isOpeningBusy()
-          ) {
-            return;
-          }
+        const target = new THREE.Vector2();
+        const unsubscribe = subscribeRaf('lake-water', now => {
           uniforms.uTime.value = (now - start) * 0.001;
-          uniforms.uPointer.value.lerp(
-            new THREE.Vector2(pointerRef.current.x, pointerRef.current.y),
-            0.06,
-          );
+          uniforms.uPointer.value.lerp(target.set(pointerRef.current.x, pointerRef.current.y), 0.06);
           renderer.render(scene, camera);
-        };
-        frameId = window.requestAnimationFrame(render);
+        });
 
         const onResize = () => {
           if (disposed || !host) return;
@@ -166,7 +157,7 @@ export function LakeWaterCanvas({ pointerX = 0, pointerY = 0 }: { pointerX?: num
 
         cleanupThree = () => {
           window.removeEventListener('resize', onResize);
-          window.cancelAnimationFrame(frameId);
+          unsubscribe();
           quad.geometry.dispose();
           material.dispose();
           renderer.dispose();
@@ -185,7 +176,6 @@ export function LakeWaterCanvas({ pointerX = 0, pointerY = 0 }: { pointerX?: num
     return () => {
       disposed = true;
       openingObserver.disconnect();
-      window.cancelAnimationFrame(frameId);
       cleanupThree?.();
     };
   }, [dark, season, motionTier]);

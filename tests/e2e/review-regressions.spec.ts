@@ -28,7 +28,7 @@ test('public refresh removes a note unpublished by the owner',async({page})=>{
 });
 test('stalled public load recovers without exposing a posting form to visitors',async({page})=>{
  await page.clock.install();let recover=false;await page.route(/\/messages(?:\?.*)?$/,route=>{if(!recover)return;return route.fulfill({json:{messages:[note]}});});
- await page.goto('/guestbook/');await page.clock.fastForward(12001);await expect(page.getByText('Notes could not be updated. Please refresh in a moment.')).toBeVisible();
+ const stalled=page.waitForRequest(/\/messages(?:\?.*)?$/);await page.goto('/guestbook/');await stalled;await page.clock.fastForward(12001);await expect(page.getByText('Notes could not be updated. Please refresh in a moment.')).toBeVisible();
  recover=true;await page.getByRole('button',{name:'Refresh public notes'}).click();await expect(page.locator('.pinned-note')).toHaveCount(1);
  await expect(page.locator('textarea')).toHaveCount(0);
 });

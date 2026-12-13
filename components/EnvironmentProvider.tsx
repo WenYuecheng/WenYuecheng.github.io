@@ -68,28 +68,21 @@ export function EnvironmentProvider({ children, initialSeason }: { children: Rea
 
   const darkRef = useRef<boolean | null>(null);
   const tierRef = useRef<MotionTier>('immersive');
-  const lastNonStaticTier = useRef<'immersive' | 'lite'>('immersive');
   darkRef.current = dark;
   tierRef.current = motionTier;
 
-  // Initial client hydration from localStorage & device capabilities
+  // Initial client hydration from localStorage & OS reduced-motion preference
   useEffect(() => {
     const savedTheme = readStorage(PREF_KEYS.theme) === 'dark';
     const savedSeasonPref = parseSeasonPref(readStorage(PREF_KEYS.season));
     const resolvedSeason = resolveSeason(savedSeasonPref);
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    const navMem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const initialTier = resolveInitialMotionTier({
       reducedMotion: reduced.matches,
       savedMotion: readStorage(PREF_KEYS.motion),
       savedTier: readStorage(PREF_KEYS.motionTier),
       width: window.innerWidth,
-      saveData: conn?.saveData,
-      hardwareConcurrency: navigator.hardwareConcurrency,
-      deviceMemory: navMem,
     });
-    if (initialTier !== 'static') lastNonStaticTier.current = initialTier;
     const savedSfx = readStorage(PREF_KEYS.sfx) === 'on';
     const rawComp = readStorage(PREF_KEYS.companion);
     const savedCompanion: CompanionMode =
@@ -116,9 +109,8 @@ export function EnvironmentProvider({ children, initialSeason }: { children: Rea
         root.dataset.motionTier = 'static';
         root.dataset.motion = 'off';
       } else if (readStorage(PREF_KEYS.motion) !== 'off') {
-        const restore = lastNonStaticTier.current;
-        setMotionTierState(restore);
-        root.dataset.motionTier = restore;
+        setMotionTierState('immersive');
+        root.dataset.motionTier = 'immersive';
         root.dataset.motion = 'on';
         nudgeRaf();
       }
@@ -132,9 +124,8 @@ export function EnvironmentProvider({ children, initialSeason }: { children: Rea
         setMotionTierState('static');
         root.dataset.motionTier = 'static';
       } else if (attr === 'on' && tierRef.current === 'static' && !reduced.matches) {
-        const restore = lastNonStaticTier.current;
-        setMotionTierState(restore);
-        root.dataset.motionTier = restore;
+        setMotionTierState('immersive');
+        root.dataset.motionTier = 'immersive';
         nudgeRaf();
       }
     });
@@ -199,7 +190,8 @@ export function EnvironmentProvider({ children, initialSeason }: { children: Rea
   }, []);
 
   const setMotionTier = useCallback((next: MotionTier) => {
-    if (next !== 'static') lastNonStaticTier.current = next;
+    // Keep the saved preference intact while the OS requests reduced motion.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'static';
     writeStorage(PREF_KEYS.motionTier, next);
     writeStorage(PREF_KEYS.motion, next === 'static' ? 'off' : 'on');
     setMotionTierState(next);
@@ -209,12 +201,12 @@ export function EnvironmentProvider({ children, initialSeason }: { children: Rea
       root.dataset.motion = next === 'static' ? 'off' : 'on';
     }
     if (next !== 'static') nudgeRaf();
+    return next;
   }, []);
 
   const toggleMotion = useCallback((): MotionTier => {
-    const next: MotionTier = tierRef.current === 'static' ? lastNonStaticTier.current : 'static';
-    setMotionTier(next);
-    return next;
+    const next: MotionTier = tierRef.current === 'static' ? 'immersive' : 'static';
+    return setMotionTier(next);
   }, [setMotionTier]);
 
   const setSfx = useCallback((next: boolean) => {

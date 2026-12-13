@@ -5,21 +5,13 @@ import { ArrowUpRight, Bookmark, Copy, FileText, Sparkles, X } from 'lucide-reac
 import type { Paper } from '../data/reading';
 import type { Locale } from '../data/site';
 import { useEnvironment } from './EnvironmentProvider';
+import { formatBeijingDate } from '../lib/beijing-date';
 import { say } from '../lib/fx';
 import { sfxPageTurn, sfxWindChime } from '../lib/sound';
 
 function formatBibtex(paper: Paper) {
   const key = paper.id.replace(/[^a-zA-Z0-9]+/g, '');
   return `@article{${key},\n  title = {${paper.title}},\n  year = {${paper.year}},\n  url = {${paper.url}}\n}`;
-}
-
-function beijingDate(value: string, locale: Locale) {
-  return new Date(value).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-GB', {
-    year: 'numeric',
-    month: locale === 'zh' ? 'long' : 'short',
-    day: 'numeric',
-    timeZone: 'Asia/Shanghai',
-  });
 }
 
 /** Compute top related papers via shared-tag count + year proximity. */
@@ -158,7 +150,7 @@ export function ReadingDrawer({
 
             <div className="reading-drawer-meta">
               <span>
-                {paper.paperDate ? beijingDate(paper.paperDate, locale) : paper.year}
+                {paper.paperDate ? formatBeijingDate(paper.paperDate, locale) : paper.year}
               </span>
               <span>·</span>
               <span>{paper.year}</span>

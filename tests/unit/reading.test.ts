@@ -5,6 +5,14 @@ import {join, resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 
+import {formatBeijingDate, formatMonthStamp} from '../../lib/beijing-date';
+
+it('keeps calendar labels stable across ICU versions and the Beijing midnight boundary', () => {
+  expect(formatBeijingDate('2025-09-30', 'en')).toBe('30 Sep 2025');
+  expect(formatBeijingDate('2025-09-30T16:00:00Z', 'zh')).toBe('2025年10月1日');
+  expect(formatMonthStamp('2025-09-30T16:00:00Z', 'en')).toEqual({key:'2025-10', label:'October 2025'});
+});
+
 const root = resolve(import.meta.dirname, '../..');
 const temporary: string[] = [];
 afterEach(() => temporary.splice(0).forEach(path => rmSync(path, {recursive: true, force: true})));

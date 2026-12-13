@@ -9,7 +9,6 @@ import {
   CloudSun,
   CornerDownLeft,
   FileText,
-  Gauge,
   Home,
   Languages,
   Mail,
@@ -25,7 +24,7 @@ import {
 } from 'lucide-react';
 import { papers } from '../data/reading';
 import { routeFor, type Locale } from '../data/site';
-import { MOTION_TIER_LABELS, MOTION_TIERS, SEASON_LABELS, SEASONS } from '../lib/environment';
+import { SEASON_LABELS, SEASONS } from '../lib/environment';
 
 export const PALETTE_EVENT = 'eugene-palette';
 export type ShellAction =
@@ -35,8 +34,7 @@ export type ShellAction =
   | 'replay'
   | 'sfx'
   | 'companion-show'
-  | `season:${'auto' | 'spring' | 'summer' | 'autumn' | 'winter'}`
-  | `tier:${'immersive' | 'lite' | 'static'}`;
+  | `season:${'auto' | 'spring' | 'summer' | 'autumn' | 'winter'}`;
 
 export const runShellAction = (action: ShellAction) =>
   window.dispatchEvent(new CustomEvent('eugene-action', { detail: action }));
@@ -93,7 +91,7 @@ export function CommandPalette({ locale }: { locale: Locale }) {
   const pages = useMemo(
     () => [
       { path: '/', label: zh ? '首页 · 晨光来信' : 'Home · Morning Letter', icon: Home },
-      { path: '/projects/', label: zh ? '项目 · 智能体研究室' : 'Projects · Agent Lab', icon: Sparkles },
+      { path: '/projects/', label: zh ? '项目 · 精选作品集' : 'Projects · Selected Works', icon: Sparkles },
       { path: '/reading/', label: zh ? '阅读 · 云端藏书室' : 'Reading · Cloud Library', icon: BookOpen },
       { path: '/updates/', label: zh ? '动态 · 时光邮局' : 'Updates · Time Post Office', icon: PenLine },
       { path: '/guestbook/', label: zh ? '留言墙 · 星光许愿树' : 'Wall · Starlight Wishing Tree', icon: MessageCircle },
@@ -119,8 +117,8 @@ export function CommandPalette({ locale }: { locale: Locale }) {
     router.push(routeFor(locale, path));
   };
   const act = (id: ShellAction) => {
+    runShellAction(id);
     close();
-    setTimeout(() => runShellAction(id), 40);
   };
   const otherLocale = locale === 'zh' ? 'en' : 'zh';
 
@@ -190,7 +188,7 @@ export function CommandPalette({ locale }: { locale: Locale }) {
               <span>{zh ? '切换到 English' : '切换到中文'}</span>
             </Command.Item>
           </Command.Group>
-          <Command.Group heading={zh ? '四季与动效档位' : 'Seasons & Motion Tiers'}>
+          <Command.Group heading={zh ? '四季流转' : 'Four Seasons'}>
             {SEASONS.map(s => (
               <Command.Item
                 key={s}
@@ -203,20 +201,6 @@ export function CommandPalette({ locale }: { locale: Locale }) {
                   {zh
                     ? `切换至${SEASON_LABELS[s].zh}季（${SEASON_LABELS[s].poeticZh}）`
                     : `Switch to ${SEASON_LABELS[s].en} (${SEASON_LABELS[s].poeticEn})`}
-                </span>
-              </Command.Item>
-            ))}
-            {MOTION_TIERS.map(tr => (
-              <Command.Item
-                key={tr}
-                value={`motion tier ${MOTION_TIER_LABELS[tr].zh} ${MOTION_TIER_LABELS[tr].en}`}
-                onSelect={() => act(`tier:${tr}`)}
-              >
-                <Gauge size={16} />
-                <span>
-                  {zh
-                    ? `动效档位：${MOTION_TIER_LABELS[tr].zh}模式`
-                    : `Motion tier: ${MOTION_TIER_LABELS[tr].en}`}
                 </span>
               </Command.Item>
             ))}

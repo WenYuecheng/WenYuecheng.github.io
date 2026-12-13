@@ -26,8 +26,6 @@ import {
 } from 'lucide-react';
 import { content, music, routeFor, type Locale } from '../data/site';
 import {
-  MOTION_TIER_LABELS,
-  MOTION_TIERS,
   SEASON_LABELS,
   SEASONS,
   type Season,
@@ -91,13 +89,11 @@ function ShellInner({ children, initialYear }: { children: ReactNode; initialYea
     dark,
     season,
     seasonPref,
-    motionTier,
     motionEnabled,
     sfx,
     companionMode,
     applyTheme,
     setSeasonPref,
-    setMotionTier,
     toggleMotion,
     setSfx,
     setCompanionMode,
@@ -150,10 +146,10 @@ function ShellInner({ children, initialYear }: { children: ReactNode; initialYea
           zh
             ? nextTier === 'static'
               ? '背景动效已关闭（静态模式）'
-              : `动效已开启（${MOTION_TIER_LABELS[nextTier].zh}模式）`
+              : '背景动效已开启（沉浸画质）'
             : nextTier === 'static'
               ? 'Background motion off'
-              : `Motion on (${MOTION_TIER_LABELS[nextTier].en})`,
+              : 'Immersive motion enabled',
         );
       } else if (action === 'music') {
         document.querySelector<HTMLButtonElement>('.music-toggle')?.click();
@@ -175,9 +171,6 @@ function ShellInner({ children, initialYear }: { children: ReactNode; initialYea
         const sp = action.split(':')[1] as SeasonPref;
         setSeasonPref(sp);
         sfxWindChime();
-      } else if (action?.startsWith('tier:')) {
-        const tr = action.split(':')[1] as typeof motionTier;
-        setMotionTier(tr);
       } else if (action === 'companion-show') {
         setCompanionMode('active');
       }
@@ -192,9 +185,7 @@ function ShellInner({ children, initialYear }: { children: ReactNode; initialYea
     sfx,
     setSfx,
     setSeasonPref,
-    setMotionTier,
     setCompanionMode,
-    motionTier,
   ]);
 
   const links = [
@@ -266,18 +257,14 @@ function ShellInner({ children, initialYear }: { children: ReactNode; initialYea
             <div className="nav-tools">
               <AccountNav locale={locale} />
 
-              {/* Four-Seasons & 3-Tier Motion Studio Popover */}
+              {/* Four-Seasons Environment Studio Popover */}
               <div ref={envWrapRef} className="env-studio-wrap">
                 <button
                   type="button"
                   className="season-pill-trigger"
                   aria-expanded={envOpen}
-                  aria-label={zh ? '四季环境与性能设置' : 'Season & motion settings'}
-                  title={
-                    zh
-                      ? `当前季节：${seasonMeta.poeticZh} · ${MOTION_TIER_LABELS[motionTier].zh}模式`
-                      : `${seasonMeta.poeticEn} · ${MOTION_TIER_LABELS[motionTier].en}`
-                  }
+                  aria-label={zh ? '四季环境与交互设置' : 'Season and studio settings'}
+                  title={zh ? `当前季节：${seasonMeta.poeticZh}` : seasonMeta.poeticEn}
                   onClick={() => setEnvOpen(v => !v)}
                 >
                   <span aria-hidden="true">{seasonMeta.symbol}</span>
@@ -289,7 +276,7 @@ function ShellInner({ children, initialYear }: { children: ReactNode; initialYea
                   <div
                     className="env-studio-popover paper-sheet"
                     role="dialog"
-                    aria-label={zh ? '四季与动态效果面板' : 'Season and motion controls'}
+                    aria-label={zh ? '四季与环境设置面板' : 'Season and studio controls'}
                   >
                     <div className="env-section">
                       <span className="env-section-title">
@@ -319,30 +306,6 @@ function ShellInner({ children, initialYear }: { children: ReactNode; initialYea
                             }}
                           >
                             {SEASON_LABELS[s].symbol} {zh ? SEASON_LABELS[s].zh : SEASON_LABELS[s].en}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="env-section">
-                      <span className="env-section-title">
-                        {zh ? '动态效果档位' : 'Motion Tier'}
-                      </span>
-                      <div className="env-tier-list">
-                        {MOTION_TIERS.map(tr => (
-                          <button
-                            key={tr}
-                            type="button"
-                            aria-pressed={motionTier === tr}
-                            className={motionTier === tr ? 'is-active' : ''}
-                            onClick={() => setMotionTier(tr)}
-                          >
-                            <strong>
-                              {zh ? MOTION_TIER_LABELS[tr].zh : MOTION_TIER_LABELS[tr].en}
-                            </strong>
-                            <small>
-                              {zh ? MOTION_TIER_LABELS[tr].descZh : MOTION_TIER_LABELS[tr].descEn}
-                            </small>
                           </button>
                         ))}
                       </div>
@@ -379,6 +342,20 @@ function ShellInner({ children, initialYear }: { children: ReactNode; initialYea
                               ? '隐藏桌宠'
                               : 'Hide pet'}
                         </span>
+                      </button>
+                    </div>
+
+                    <div className="env-section">
+                      <button
+                        type="button"
+                        className="env-inline-toggle env-replay-btn"
+                        onClick={() => {
+                          setEnvOpen(false);
+                          window.dispatchEvent(new Event(REPLAY_OPENING_EVENT));
+                        }}
+                      >
+                        <Play size={13} />
+                        <span>{zh ? '重播晨光开屏动画' : 'Replay morning opening'}</span>
                       </button>
                     </div>
                   </div>
@@ -501,7 +478,7 @@ export function BackgroundMusic({ locale }: { locale: Locale }) {
   const [progress, setProgress] = useState({ time: 0, duration: 0 });
   const [volume, setVolume] = useState(music.volume);
   const [spectrum, setSpectrum] = useState<number[]>(() => Array(12).fill(0.18));
-  const { sfx: sfxOn, setSfx } = useEnvironment();
+  const { sfx: sfxOn, setSfx, motionEnabled } = useEnvironment();
 
   const toggleSfx = () => {
     const next = !sfxOn;
@@ -608,7 +585,7 @@ export function BackgroundMusic({ locale }: { locale: Locale }) {
     const widget = widgetRef.current;
     const a = audio.current;
     const root = document.documentElement;
-    if (!widget || !playing || !a) {
+    if (!widget || !playing || !a || !motionEnabled) {
       widget?.style.setProperty('--audio-level', '0');
       root.style.setProperty('--audio-level', '0');
       return;
@@ -683,7 +660,7 @@ export function BackgroundMusic({ locale }: { locale: Locale }) {
       widget.style.setProperty('--audio-level', '0');
       root.style.setProperty('--audio-level', '0');
     };
-  }, [playing, deckOpen]);
+  }, [playing, deckOpen, motionEnabled]);
 
   return (
     <div
@@ -803,7 +780,10 @@ export function BackgroundMusic({ locale }: { locale: Locale }) {
               onChange={e => {
                 const next = Number(e.target.value);
                 setVolume(next);
-                if (audio.current) audio.current.volume = next;
+                if (audio.current) {
+                  audio.current.volume = next;
+                  audio.current.dataset.targetVolume = String(next);
+                }
               }}
             />
           </label>

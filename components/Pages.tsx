@@ -14,7 +14,6 @@ import {
   Layers3,
   Mail,
   MessageCircle,
-  Sparkles,
 } from 'lucide-react';
 import { content, routeFor, site, type Locale } from '../data/site';
 import PageTransition from './PageTransition';
@@ -26,7 +25,6 @@ import { VerifiedGitHubLink } from './VerifiedGitHubLink';
 import { useAuth } from './Auth';
 import { JournalHome } from './Journal';
 import { HomeWindowScene } from './HomeWindowScene';
-import { AgentResearchLab } from './AgentResearchLab';
 import { ContactMailboxScene } from './ContactMailboxScene';
 import {
   PrivateImage,
@@ -237,10 +235,6 @@ export function HomePage({ locale }: { locale: Locale }) {
                     <h3 id="interests-title">
                       {zh ? '最近关注的领域' : 'Things I’m exploring'}
                     </h3>
-                    <Link className="interest-lab-entry text-link" href={routeFor(locale, '/projects/#research-lab')}>
-                      {zh ? '进入交互研究室' : 'Interactive Lab'}
-                      <ArrowUpRight size={13} />
-                    </Link>
                   </div>
                   <div className="interest-grid">
                     {t.interests.map((item, i) => (
@@ -401,26 +395,15 @@ export function ProjectsPage({ locale }: { locale: Locale }) {
           <div className="page-banner-shade" />
           <div className="wrap">
             <p className="hero-greeting">{t.projects.eyebrow}</p>
-            <h1>{zh ? '智能体研究室' : t.projects.title}</h1>
+            <h1 id="projects-page-heading">{t.projects.title}</h1>
             <p>{t.projects.intro}</p>
           </div>
           <span className="banner-bottom" />
         </div>
 
         <div className="wrap projects-body">
-          {/* Open to ALL visitors: Agent, RSI & PEFT interactive technical tours */}
-          <AgentResearchLab locale={locale} />
-
           {/* Authenticated Engineering Projects Vault */}
-          <section className="authenticated-projects-vault" aria-labelledby="projects-vault-heading">
-            <div className="vault-section-header">
-              <p className="section-kicker">
-                <Sparkles size={15} />
-                <span>{zh ? '工程实践与完整架构' : 'Engineering Systems & Case Studies'}</span>
-              </p>
-              <h2 id="projects-vault-heading">{t.projects.title}</h2>
-            </div>
-
+          <section className="authenticated-projects-vault" aria-labelledby="projects-page-heading">
             {!auth.user || auth.loading || auth.unavailable ? (
               <LockedPanel
                 locale={locale}

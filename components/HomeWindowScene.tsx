@@ -1,28 +1,13 @@
 'use client';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, LampDesk, Mail, Sparkles } from 'lucide-react';
+import { BookOpen, LampDesk, Mail } from 'lucide-react';
 import { routeFor, site, type Locale } from '../data/site';
 import { SEASON_LABELS } from '../lib/environment';
 import { useEnvironment } from './EnvironmentProvider';
 import { LakeWaterCanvas } from './LakeWaterCanvas';
 import { EnvelopeInvitation, EnvelopeTransition } from './EnvelopeTransition';
-import { sfxLampSwitch, sfxPageTurn, sfxUnseal, sfxWindChime } from '../lib/sound';
-
-const FOX_WHISPERS = {
-  zh: [
-    '窗外的湖风很轻，慢慢读完这封信吧。',
-    '点一点右边的黄铜台灯，可以切换白昼与星夜哦。',
-    '书桌上的笔记本通往藏书室，火漆信封里藏着近况。',
-    '四季流转，总有一盏灯为你亮着。',
-  ],
-  en: [
-    'The lake breeze is gentle today—take your time with this letter.',
-    'Tap the brass desk lamp on the right to switch between dawn and starlight.',
-    'The stacked books open the Cloud Library; the letters lead to the Post Office.',
-    'Through all four seasons, a warm lamp stays lit here.',
-  ],
-} as const;
+import { sfxLampSwitch, sfxPageTurn, sfxUnseal } from '../lib/sound';
 
 export function HomeWindowScene({
   locale,
@@ -36,18 +21,9 @@ export function HomeWindowScene({
   const zh = locale === 'zh';
   const router = useRouter();
   const heroRef = useRef<HTMLElement>(null);
-  const { dark, season, motionTier, motionEnabled, applyTheme } = useEnvironment();
+  const { dark, season, motionEnabled, applyTheme } = useEnvironment();
 
   const [cam, setCam] = useState({ x: 0, y: 0 });
-  const [foxLineIndex, setFoxLineIndex] = useState<number | null>(null);
-  const [foxWiggling, setFoxWiggling] = useState(false);
-  const foxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (foxTimer.current) clearTimeout(foxTimer.current);
-    };
-  }, []);
 
   // Pointer & touch depth parallax across the 7 scene layers
   useEffect(() => {
@@ -74,9 +50,8 @@ export function HomeWindowScene({
       const h = Math.max(1, window.innerHeight);
       const nx = Math.max(-1, Math.min(1, (e.clientX / w - 0.5) * 2));
       const ny = Math.max(-1, Math.min(1, (e.clientY / h - 0.5) * 2));
-      const amp = motionTier === 'lite' ? 0.45 : 1;
-      target.x = nx * amp;
-      target.y = ny * amp;
+      target.x = nx;
+      target.y = ny;
       if (!frame) frame = window.requestAnimationFrame(step);
     };
 
@@ -95,19 +70,7 @@ export function HomeWindowScene({
       window.removeEventListener('scroll', onScroll);
       window.cancelAnimationFrame(frame);
     };
-  }, [motionEnabled, motionTier]);
-
-  const interactFox = () => {
-    sfxWindChime();
-    setFoxWiggling(false);
-    requestAnimationFrame(() => setFoxWiggling(true));
-    setFoxLineIndex(prev => (prev === null ? 0 : (prev + 1) % FOX_WHISPERS[locale].length));
-    if (foxTimer.current) clearTimeout(foxTimer.current);
-    foxTimer.current = setTimeout(() => {
-      setFoxLineIndex(null);
-      setFoxWiggling(false);
-    }, 5200);
-  };
+  }, [motionEnabled]);
 
   const seasonMeta = SEASON_LABELS[season];
 
@@ -176,18 +139,33 @@ export function HomeWindowScene({
         />
       </div>
 
-      {/* LAYER 5: Architectural Timber Window Frame, Fluttering Curtain & Winter Frost */}
+      {/* LAYER 5: Architectural Timber Window Frame, Volumetric Casement Beams & Seasonal Glass */}
       <div className="window-layer-casement" aria-hidden="true">
         <div className="casement-wood-mullion" />
         <div className="casement-sheer-curtain" />
         <div className="casement-sunbeam-cast" />
+        <div className="casement-dust-motes">
+          {Array.from({ length: 8 }, (_, i) => (
+            <i
+              key={i}
+              style={{
+                left: `${12 + ((i * 11) % 74)}%`,
+                top: `${16 + ((i * 17) % 58)}%`,
+                animationDelay: `${-i * 1.15}s`,
+                animationDuration: `${6.5 + (i % 4) * 1.4}s`,
+              }}
+            />
+          ))}
+        </div>
+        {season === 'summer' && dark && <div className="casement-summer-fireflies" />}
         {season === 'winter' && <div className="casement-winter-frost" />}
+        {season === 'winter' && dark && <div className="casement-lamp-reflection" />}
       </div>
 
       {/* Atmospheric Vignette Shade for Crisp Poem Contrast */}
       <div className="hero-shade" aria-hidden="true" />
 
-      {/* LAYER 6: Foreground Study Desk & 4 Interactive Props */}
+      {/* LAYER 6: Foreground Study Desk & 3 Functional Props */}
       <div
         className="window-layer-desk"
         role="region"
@@ -196,28 +174,7 @@ export function HomeWindowScene({
         <div className="study-desk-plank" aria-hidden="true" />
         <div className="desk-lamp-warm-cone" aria-hidden="true" />
 
-        {/* Prop 1: Window-sill White Fox with Glasses */}
-        <div className="desk-prop-wrap prop-fox-wrap">
-          {foxLineIndex !== null && (
-            <div className="window-fox-whisper" role="status" aria-live="polite">
-              <span>{FOX_WHISPERS[locale][foxLineIndex]}</span>
-            </div>
-          )}
-          <button
-            type="button"
-            className={`desk-prop-btn prop-window-fox ${foxWiggling ? 'is-wiggling' : ''}`}
-            aria-label={zh ? '轻点窗边白狐互动' : 'Pet the white fox by the window'}
-            onClick={interactFox}
-          >
-            <span className="prop-fox-art" aria-hidden="true" />
-            <span className="desk-prop-tag">
-              <Sparkles size={11} />
-              {zh ? '窗边白狐' : 'White fox'}
-            </span>
-          </button>
-        </div>
-
-        {/* Prop 2: Wax-Sealed Letters -> Time Post Office (/updates/) */}
+        {/* Prop 1: Wax-Sealed Letters -> Time Post Office (/updates/) */}
         <button
           type="button"
           className="desk-prop-btn prop-desk-letters"
@@ -325,22 +282,6 @@ export function HomeWindowScene({
         <div className="hero-signature">
           <span className="hero-signature-text">{authorName}</span>
           <i>✦</i>
-          <svg
-            className="hero-signature-flourish ink-draw"
-            viewBox="0 0 120 14"
-            width="108"
-            height="12"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M4 9 C 34 2, 78 13, 116 5"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-              opacity="0.72"
-            />
-          </svg>
         </div>
       </div>
 

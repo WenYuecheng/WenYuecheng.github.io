@@ -292,20 +292,8 @@ async function build() {
     results.push({ file: path.relative(process.cwd(), dest), kb: (stat.size / 1024).toFixed(1) });
   }
 
-  // 3. Desk interactive props (window white fox + wax-sealed letters)
+  // 3. Desk interactive prop (wax-sealed letters)
   {
-    const foxSrc = resolveSource('desk-fox');
-    const foxDest = path.join(HOME_LAYERS_DIR, 'desk-fox.webp');
-    const foxCutout = await extractWhiteMatteCutout(foxSrc, {
-      clearBotanicalGaps: false,
-      trimAndFit: { width: 320, height: 320 },
-    });
-    await foxCutout.webp({ quality: 86, alphaQuality: 92, effort: 6 }).toFile(foxDest);
-    results.push({
-      file: path.relative(process.cwd(), foxDest),
-      kb: (fs.statSync(foxDest).size / 1024).toFixed(1),
-    });
-
     const lettersSrc = resolveSource('desk-letters');
     const lettersDest = path.join(HOME_LAYERS_DIR, 'desk-letters.webp');
     const lettersCutout = await extractWhiteMatteCutout(lettersSrc, {

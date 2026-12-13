@@ -1,11 +1,10 @@
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type SeasonPref = Season | 'auto';
-export type MotionTier = 'immersive' | 'lite' | 'static';
+export type MotionTier = 'immersive' | 'static';
 export type CompanionMode = 'active' | 'docked' | 'hidden';
 export type ReadingViewMode = 'shelf' | 'list';
 
 export const SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter'] as const;
-export const MOTION_TIERS: readonly MotionTier[] = ['immersive', 'lite', 'static'] as const;
 
 export const PREF_KEYS = {
   theme: 'yuecheng-theme',
@@ -47,25 +46,11 @@ export type DeviceProbe = {
 
 /**
  * Resolve effective motion tier:
- * 1. OS reduced-motion or explicit legacy motion='off' always yields 'static'.
- * 2. Explicit saved motion tier ('immersive' | 'lite' | 'static') is honored.
- * 3. Desktop defaults to 'immersive' (unless saveData); mobile adapts to device capability.
+ * 1. OS reduced-motion or explicit motion='off' always yields 'static'.
+ * 2. Otherwise always lock to maximum 'immersive' fidelity across all devices.
  */
 export function resolveInitialMotionTier(probe: DeviceProbe): MotionTier {
   if (probe.reducedMotion || probe.savedMotion === 'off') return 'static';
-  if (probe.savedTier === 'immersive' || probe.savedTier === 'lite' || probe.savedTier === 'static') {
-    // If legacy motion was explicitly re-enabled after static, upgrade static -> immersive/lite
-    if (probe.savedTier === 'static' && probe.savedMotion === 'on') {
-      return probe.width < 768 ? 'lite' : 'immersive';
-    }
-    return probe.savedTier;
-  }
-  if (probe.saveData) return 'lite';
-  if (probe.width < 768) {
-    const cores = probe.hardwareConcurrency ?? 4;
-    const mem = probe.deviceMemory ?? 4;
-    return cores >= 8 && mem >= 6 ? 'immersive' : 'lite';
-  }
   return 'immersive';
 }
 
@@ -118,29 +103,5 @@ export const SEASON_LABELS: Record<
     poeticZh: '冬雪 · 暖灯',
     poeticEn: 'Snowfall & hearthlight',
     symbol: '❅',
-  },
-};
-
-export const MOTION_TIER_LABELS: Record<
-  MotionTier,
-  { zh: string; en: string; descZh: string; descEn: string }
-> = {
-  immersive: {
-    zh: '沉浸',
-    en: 'Immersive',
-    descZh: '完整分层场景、湖面光影与环境互动',
-    descEn: 'Full layered scenery, water shaders & ambient physics',
-  },
-  lite: {
-    zh: '轻盈',
-    en: 'Lite',
-    descZh: '保留主要镜头与交互，精简着色器与粒子',
-    descEn: 'Core transitions & interactions with lighter particles',
-  },
-  static: {
-    zh: '静态',
-    en: 'Static',
-    descZh: '关闭持续环境动画，保留全部内容与操作',
-    descEn: 'Still environment with full content & controls',
   },
 };

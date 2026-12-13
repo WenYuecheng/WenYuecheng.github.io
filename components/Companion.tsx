@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -17,6 +18,31 @@ import { advanceCompanion, clampCompanion, type CompanionCursor, type Point } fr
 import type { Locale } from '../data/site';
 import { useEnvironment } from './EnvironmentProvider';
 import { useMotionEnabled } from './motion/MotionProvider';
+import { sfxWindChime } from '../lib/sound';
+import type { Season } from '../lib/environment';
+
+type BurstItem = {
+  id: number;
+  dx: number;
+  dy: number;
+  rot: number;
+  scale: number;
+  delay: number;
+  glyph: string;
+  tone: 'season' | 'gold' | 'accent';
+};
+
+type CompanionBurst = {
+  id: number;
+  items: BurstItem[];
+};
+
+const SEASON_GLYPH: Record<Season, string> = {
+  spring: '❀',
+  summer: '✧',
+  autumn: '❦',
+  winter: '❅',
+};
 
 type Gesture = {
   id: number;
@@ -49,11 +75,16 @@ export function Companion({ locale }: { locale: Locale }) {
 
   const pathname = usePathname();
   const motion = useMotionEnabled();
-  const { dark, companionMode, setCompanionMode } = useEnvironment();
+  const { dark, season, companionMode, setCompanionMode } = useEnvironment();
 
   const [position, setPosition] = useState<Point | null>(null);
   const [dragging, setDragging] = useState(false);
   const [bouncing, setBouncing] = useState(false);
+  const [bursts, setBursts] = useState<CompanionBurst[]>([]);
+  const burstSeq = useRef(0);
+  const lastClickAt = useRef(0);
+  const clickStreak = useRef(0);
+  const burstTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const [cursor, setCursor] = useState<CompanionCursor | null>(null);
   const [open, setOpen] = useState(false);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
@@ -82,9 +113,17 @@ export function Companion({ locale }: { locale: Locale }) {
     () => () => {
       if (bounceTimer.current) clearTimeout(bounceTimer.current);
       if (waveTimer.current) clearTimeout(waveTimer.current);
+      for (const id of burstTimers.current) clearTimeout(id);
+      burstTimers.current.clear();
     },
     [],
   );
+
+  useEffect(() => {
+    if (!motion) {
+      setBursts([]);
+    }
+  }, [motion]);
 
   // Activate contextual pose switching slightly after initial mount so cold first paint always uses pink-front-pen.webp
   useEffect(() => {
@@ -334,13 +373,15 @@ export function Companion({ locale }: { locale: Locale }) {
   }
 
   function speak(event: MouseEvent<HTMLButtonElement>) {
-    if (event.detail > 0 && suppressClick.current) {
+    // Pointer cancellation may produce no click. Never suppress keyboard activation.
+    if (suppressClick.current && event.detail > 0) {
       suppressClick.current = false;
       return;
     }
     if (companionMode === 'docked') setCompanionMode('active');
     setQuietNightIdle(false);
     if (motion) {
+      sfxWindChime();
       setBouncing(false);
       requestAnimationFrame(() => setBouncing(true));
       if (bounceTimer.current) clearTimeout(bounceTimer.current);
@@ -350,6 +391,39 @@ export function Companion({ locale }: { locale: Locale }) {
         if (waveTimer.current) clearTimeout(waveTimer.current);
         waveTimer.current = setTimeout(() => setWaving(false), 1400);
       }
+
+      const now = performance.now();
+      clickStreak.current = now - lastClickAt.current < 3200 ? clickStreak.current + 1 : 1;
+      lastClickAt.current = now;
+      const musicActive = document.documentElement.dataset.music === 'playing';
+      const accentGlyph =
+        clickStreak.current >= 2 ? '♡' : musicActive ? '♪' : '✦';
+      const primaryGlyph = SEASON_GLYPH[season];
+      const bid = ++burstSeq.current;
+      const items: BurstItem[] = Array.from({ length: 10 }, (_, idx) => {
+        const angle = (Math.PI * 2 * idx) / 10 + ((bid * 0.41 + idx * 0.27) % 0.38) - 0.19;
+        const dist = 42 + ((idx * 13 + bid * 7) % 28);
+        const tone: BurstItem['tone'] =
+          idx % 4 === 0 ? 'accent' : idx % 2 === 0 ? 'season' : 'gold';
+        const glyph =
+          tone === 'accent' ? accentGlyph : tone === 'season' ? primaryGlyph : '✦';
+        return {
+          id: idx,
+          dx: Math.round(Math.cos(angle) * dist),
+          dy: Math.round(Math.sin(angle) * dist - 12),
+          rot: Math.round(((idx % 2 === 0 ? 1 : -1) * (24 + ((idx * 17) % 40)))),
+          scale: tone === 'season' ? 1.05 : 0.9,
+          delay: (idx % 3) * 28,
+          glyph,
+          tone,
+        };
+      });
+      setBursts(prev => [...prev.slice(-1), { id: bid, items }]);
+      const timerId = setTimeout(() => {
+        burstTimers.current.delete(timerId);
+        setBursts(prev => prev.filter(b => b.id !== bid));
+      }, 920);
+      burstTimers.current.add(timerId);
     }
     setCursor(current => advanceCompanion(current));
   }
@@ -427,6 +501,35 @@ export function Companion({ locale }: { locale: Locale }) {
           {pending && (
             <small>{zh ? '再点一下，听下一句' : 'Tap again for the next line'}</small>
           )}
+        </div>
+      )}
+
+      {/* Celebratory seasonal particle burst & dual halo rings on companion click */}
+      {motion && bursts.length > 0 && (
+        <div className="companion-burst-layer" aria-hidden="true">
+          {bursts.map(burst => (
+            <div className="companion-burst" key={burst.id}>
+              <span className="companion-burst-ring is-outer" />
+              <span className="companion-burst-ring is-inner" />
+              {burst.items.map(item => (
+                <span
+                  key={item.id}
+                  className={`companion-burst-particle is-${item.tone}`}
+                  style={
+                    {
+                      '--burst-x': `${item.dx}px`,
+                      '--burst-y': `${item.dy}px`,
+                      '--burst-rot': `${item.rot}deg`,
+                      '--burst-scale': String(item.scale),
+                      animationDelay: `${item.delay}ms`,
+                    } as CSSProperties
+                  }
+                >
+                  {item.glyph}
+                </span>
+              ))}
+            </div>
+          ))}
         </div>
       )}
 

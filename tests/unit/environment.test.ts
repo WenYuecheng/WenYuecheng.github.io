@@ -30,8 +30,8 @@ describe('seasonal calendar detection & preferences', () => {
   });
 });
 
-describe('three-tier adaptive motion engine', () => {
-  it('forces static tier when prefers-reduced-motion or legacy motion=off is active', () => {
+describe('unified immersive motion engine', () => {
+  it('forces static mode when prefers-reduced-motion or motion=off is active', () => {
     expect(
       resolveInitialMotionTier({
         reducedMotion: true,
@@ -51,7 +51,7 @@ describe('three-tier adaptive motion engine', () => {
     ).toBe('static');
   });
 
-  it('defaults desktop to immersive and mobile to lite unless high-end or explicitly overridden', () => {
+  it('locks active motion to maximum immersive quality across all devices and legacy lite values', () => {
     expect(
       resolveInitialMotionTier({
         reducedMotion: false,
@@ -70,17 +70,6 @@ describe('three-tier adaptive motion engine', () => {
         hardwareConcurrency: 4,
         deviceMemory: 4,
       }),
-    ).toBe('lite');
-
-    expect(
-      resolveInitialMotionTier({
-        reducedMotion: false,
-        savedMotion: null,
-        savedTier: null,
-        width: 390,
-        hardwareConcurrency: 8,
-        deviceMemory: 8,
-      }),
     ).toBe('immersive');
 
     expect(
@@ -91,7 +80,7 @@ describe('three-tier adaptive motion engine', () => {
         width: 1440,
         saveData: true,
       }),
-    ).toBe('lite');
+    ).toBe('immersive');
 
     expect(
       resolveInitialMotionTier({
@@ -100,6 +89,6 @@ describe('three-tier adaptive motion engine', () => {
         savedTier: 'lite',
         width: 1440,
       }),
-    ).toBe('lite');
+    ).toBe('immersive');
   });
 });

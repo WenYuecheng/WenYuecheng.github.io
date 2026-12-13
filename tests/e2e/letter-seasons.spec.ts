@@ -52,14 +52,19 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('home 7-layer window study supports seasons, motion tiers, interactive desk props and single sealed panel', async ({
+test('home layered window study supports seasons, unified immersive mode, 3 desk props and clean hero', async ({
   page,
 }, info) => {
   await page.goto('/zh/');
   const hero = page.locator('.window-cinema-hero');
   await expect(hero).toBeVisible();
 
-  // Consolidated single anonymous login invitation on home (instead of duplicated panels)
+  // Abrupt signature line and window white fox prop are completely removed
+  await expect(page.locator('.hero-signature-flourish')).toHaveCount(0);
+  await expect(page.locator('.prop-window-fox')).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-motion-tier', 'immersive');
+
+  // Consolidated single anonymous login invitation on home
   await expect(page.locator('.locked-panel')).toHaveCount(1);
 
   // Switch to Spring blossoms for day showcase
@@ -67,10 +72,6 @@ test('home 7-layer window study supports seasons, motion tiers, interactive desk
     window.dispatchEvent(new CustomEvent('eugene-action', { detail: 'season:spring' })),
   );
   await expect(page.locator('html')).toHaveAttribute('data-season', 'spring');
-
-  // Window white fox whisper bubble
-  await page.locator('.prop-window-fox').click();
-  await expect(page.locator('.window-fox-whisper')).toBeVisible();
   await page.screenshot({ path: `test-results/showcase-home-day-${info.project.name}.png` });
 
   // Brass desk lamp toggles day/night
@@ -82,7 +83,7 @@ test('home 7-layer window study supports seasons, motion tiers, interactive desk
   await page.waitForTimeout(700);
   await page.screenshot({ path: `test-results/showcase-home-night-${info.project.name}.png` });
 
-  // Switch across all 4 seasons and 3 motion tiers via shell actions
+  // Switch across all 4 seasons and check seasonal branches
   for (const season of ['spring', 'summer', 'autumn', 'winter'] as const) {
     await page.evaluate(
       s => window.dispatchEvent(new CustomEvent('eugene-action', { detail: `season:${s}` })),
@@ -95,13 +96,11 @@ test('home 7-layer window study supports seasons, motion tiers, interactive desk
     );
   }
 
-  for (const tier of ['lite', 'static', 'immersive'] as const) {
-    await page.evaluate(
-      t => window.dispatchEvent(new CustomEvent('eugene-action', { detail: `tier:${t}` })),
-      tier,
-    );
-    await expect(page.locator('html')).toHaveAttribute('data-motion-tier', tier);
-  }
+  // Season popover no longer exposes motion-tier selector
+  await page.locator('.season-pill-trigger').click();
+  await expect(page.locator('.env-studio-popover')).toBeVisible();
+  await expect(page.locator('.env-tier-list')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   // Desk books -> Cloud Library (/zh/reading/)
   await page.locator('.prop-desk-books').click();
@@ -113,38 +112,136 @@ test('home 7-layer window study supports seasons, motion tiers, interactive desk
   await expect(page).toHaveURL('/zh/updates/');
 });
 
-test('anonymous visitors can operate Agent, RSI and PEFT interactive labs without leaking private projects', async ({
+test('desk plank, envelope, poem and signature maintain clean separation across viewports & worst-case parallax', async ({
   page,
-}, info) => {
-  await page.goto('/zh/projects/');
-  const lab = page.locator('#research-lab');
-  await expect(lab).toBeVisible();
+}) => {
+  const cases: [number, number][] = [
+    [1440, 900],
+    [1366, 768],
+    [1280, 720],
+    [1025, 701],
+    [820, 900],
+    [768, 1024],
+    [1024, 600],
+    [390, 844],
+  ];
+  for (const [width, height] of cases) {
+    await page.setViewportSize({ width, height });
+    for (const locale of ['/', '/zh/'] as const) {
+      await page.goto(locale);
+      await page.evaluate(() => document.fonts.ready);
 
-  // Private projects stay locked for anonymous visitors
-  await expect(page.locator('.project-card')).toHaveCount(0);
-  await expect(page.locator('.locked-panel')).toHaveCount(1);
+      const checkClearance = () =>
+        page.evaluate(() => {
+          const hero = document.querySelector<HTMLElement>('.window-cinema-hero')!;
+          const desk = document.querySelector<HTMLElement>('.window-layer-desk')!;
+          const plank = document.querySelector<HTMLElement>('.study-desk-plank');
+          const letter = document.querySelector<HTMLElement>('.envelope-letter')!;
+          const envelope = document.querySelector<HTMLElement>('.hero-envelope')!;
+          const quote = document.querySelector<HTMLElement>('.hero h1')!;
+          const sig = document.querySelector<HTMLElement>('.hero-signature')!;
 
-  // 1. Agent tab: custom prompt trace
-  await lab.getByLabel('输入示例任务').fill('对比 LoRA 低秩参数效率');
-  await lab.getByRole('button', { name: '推演流程' }).click();
-  await expect(lab.locator('.lab-task-banner')).toContainText('LoRA');
-  await expect(lab.locator('.agent-node')).toHaveCount(4);
+          const rHero = hero.getBoundingClientRect();
+          const rDesk = desk.getBoundingClientRect();
+          const rPlank = plank ? plank.getBoundingClientRect() : null;
+          const rLetter = letter.getBoundingClientRect();
+          const rEnv = envelope.getBoundingClientRect();
+          const rFlap = envelope.querySelector('.envelope-flap')!.getBoundingClientRect();
+          const rQuote = quote.getBoundingClientRect();
+          const rSig = sig.getBoundingClientRect();
 
-  // 2. RSI tab: switch between promotion (v1.2) and safe rollback (v1.1)
-  await lab.getByRole('tab', { name: /RSI/ }).click();
-  await expect(lab.locator('.rsi-version-pill')).toContainText('1.2');
-  await lab.getByRole('button', { name: /自动回滚/ }).click();
-  await expect(lab.locator('.rsi-version-pill')).toContainText('1.1');
+          const overlap = (a: DOMRect, b: DOMRect) =>
+            a.width > 0 &&
+            a.height > 0 &&
+            b.width > 0 &&
+            b.height > 0 &&
+            Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 
-  // 3. PEFT tab: changing rank r dynamically updates live trainable LoRA parameters
-  await lab.getByRole('tab', { name: /PEFT/ }).click();
-  const trainable = lab.getByTestId('peft-trainable-params');
-  await expect(trainable).toHaveText('8.39M'); // d=4096, L=32, qkvo (4), r=8 => 8,388,608
-  await lab.getByRole('button', { name: 'r=32', exact: true }).click();
-  await expect(trainable).toHaveText('33.55M'); // 4x larger => 33,554,432
-  await page.screenshot({ path: `test-results/showcase-projects-peft-${info.project.name}.png` });
+          const activeBox = rPlank && rPlank.height > 0 ? rPlank : rDesk;
+          const plankVisible = !!(rPlank && rPlank.height > 0);
+          return {
+            plankVisible,
+            deskVsHeader: overlap(rDesk, document.querySelector('.site-header')!.getBoundingClientRect()),
+            deskVsQuote: overlap(rDesk, rQuote),
+            deskVsSig: overlap(rDesk, rSig),
+            deskVsLetter: overlap(rDesk, rLetter),
+            deskVsEnv: overlap(rDesk, rEnv),
+            plankVsLetter: plankVisible ? overlap(activeBox, rLetter) : false,
+            plankVsEnv: plankVisible ? overlap(activeBox, rEnv) : false,
+            flapClearance: rFlap.top - activeBox.bottom,
+            deskBottomToLetterTop: Number((rLetter.top - activeBox.bottom).toFixed(1)),
+            // When plank is visible on desktop, ensure it sits well above the extracted envelope letter
+            deskInHero: rDesk.top >= rHero.top - 2 && rDesk.bottom <= rHero.bottom + 2,
+          };
+        });
 
-  // Signed-in member sees bespoke themed project detail rooms
+      const rest = await checkClearance();
+      expect(rest.deskInHero).toBe(true);
+      expect(rest.deskVsHeader, `${width}x${height} ${locale} rest desk vs header`).toBe(false);
+      expect(rest.deskVsQuote, `${width}x${height} ${locale} rest desk vs quote`).toBe(false);
+      expect(rest.deskVsSig, `${width}x${height} ${locale} rest desk vs signature`).toBe(false);
+      expect(rest.deskVsLetter, `${width}x${height} ${locale} rest desk vs letter`).toBe(false);
+      expect(rest.deskVsEnv, `${width}x${height} ${locale} rest desk vs envelope`).toBe(false);
+      expect(rest.plankVsLetter, `${width}x${height} ${locale} rest plank vs letter`).toBe(false);
+      expect(rest.plankVsEnv, `${width}x${height} ${locale} rest plank vs envelope`).toBe(false);
+
+      // Simulated worst-case: letter extracted (--letter-open: 1, --garden-zoom: 1) + max downward parallax (--cam-y: 1)
+      await page.evaluate(() => {
+        const hero = document.querySelector<HTMLElement>('.window-cinema-hero')!;
+        const env = document.querySelector<HTMLElement>('.hero-envelope')!;
+        hero.style.setProperty('--cam-y', '1');
+        env.style.setProperty('--letter-open', '1');
+        env.style.setProperty('--garden-zoom', '1');
+      });
+      await page.waitForTimeout(80);
+      const worst = await checkClearance();
+      expect(worst.deskVsQuote, `${width}x${height} ${locale} worst desk vs quote`).toBe(false);
+      expect(worst.deskVsSig, `${width}x${height} ${locale} worst desk vs signature`).toBe(false);
+      expect(worst.deskVsLetter, `${width}x${height} ${locale} worst desk vs letter`).toBe(false);
+      expect(worst.plankVsLetter, `${width}x${height} ${locale} worst plank vs letter`).toBe(false);
+      if (worst.plankVisible) {
+        expect(
+          worst.deskBottomToLetterTop,
+          `${width}x${height} ${locale} plank clearance above open letter`,
+        ).toBeGreaterThanOrEqual(16);
+        expect(worst.flapClearance, `${width}×${height} ${locale} open flap clearance`).toBeGreaterThanOrEqual(16);
+      }
+    }
+  }
+});
+
+test('Agent Research Lab is completely removed while preserving interests, a11y labels and project auth', async ({
+  page,
+}) => {
+  // Home retains the 3 research interest cards without lab entry link
+  await page.goto('/zh/');
+  await expect(page.locator('#interests .interest-card')).toHaveCount(3);
+  await expect(page.locator('#interests')).toContainText('Agent');
+  await expect(page.locator('#interests')).toContainText('RSI');
+  await expect(page.locator('#interests')).toContainText('PEFT');
+  await expect(page.locator('.interest-lab-entry')).toHaveCount(0);
+
+  // Projects pages show clean Projects heading, zero #research-lab, valid aria-labelledby & locked panel
+  for (const [url, heading] of [
+    ['/zh/projects/', '项目'],
+    ['/projects/', 'Projects'],
+  ] as const) {
+    await page.goto(url);
+    await expect(page.locator('#research-lab')).toHaveCount(0);
+    await expect(page.locator('.projects-banner h1')).toHaveText(heading);
+    await expect(page.locator('.project-card')).toHaveCount(0);
+    await expect(page.locator('.locked-panel')).toHaveCount(1);
+    const brokenA11y = await page.evaluate(() => {
+      return [...document.querySelectorAll('[aria-labelledby]')].filter(el => {
+        const ids = (el.getAttribute('aria-labelledby') || '').trim().split(/\s+/);
+        return ids.some(id => id && !document.getElementById(id));
+      }).length;
+    });
+    expect(brokenA11y).toBe(0);
+  }
+
+  // Signed-in member still sees bespoke themed project rooms
   await privateAccount(page, 'user');
   const weyra = {
     slug: 'weyra',
@@ -161,6 +258,174 @@ test('anonymous visitors can operate Agent, RSI and PEFT interactive labs withou
   await page.route('**/content/projects/weyra**', r => r.fulfill({ json: { project: weyra } }));
   await page.goto('/zh/projects/weyra/');
   await expect(page.locator('.project-detail.theme-weyra')).toBeVisible();
+});
+
+test('companion click spawns rate-capped seasonal burst without duplicating global click ripples or firing on drag', async ({
+  page,
+}, info) => {
+  await page.goto('/zh/');
+  const petBtn = page.locator('.companion-button');
+  await expect(petBtn).toBeVisible();
+
+  // Single click triggers burst and does not paint global .click-effect canvas
+  await petBtn.click();
+  await expect(page.locator('.companion-burst-layer')).toHaveCount(1);
+  await expect(page.locator('.companion-burst')).toHaveCount(1);
+  const globalCanvasEmpty = await page.locator('.click-effects').evaluate(async el => {
+    await new Promise(requestAnimationFrame);
+    const c = el as HTMLCanvasElement;
+    const ctx = c.getContext('2d')!;
+    const rect = document.querySelector('.companion-button')!.getBoundingClientRect();
+    const x = (rect.x + rect.width / 2) * c.width / innerWidth;
+    const y = (rect.y + rect.height / 2) * c.height / innerHeight;
+    return !ctx.getImageData(x - 64, y - 64, 128, 128).data.some(v => v !== 0);
+  });
+  expect(globalCanvasEmpty).toBe(true);
+
+  if (info.project.name === 'desktop') {
+    await page.screenshot({ path: 'test-results/showcase-companion-burst.png' });
+  }
+
+  // Rapid clicks cap active bursts at <= 2 and clean up after timeout
+  for (let i = 0; i < 6; i++) {
+    await petBtn.click({ force: true });
+  }
+  const activeCount = await page.locator('.companion-burst').count();
+  expect(activeCount).toBeLessThanOrEqual(2);
+  await expect.poll(() => page.locator('.companion-burst').count(), { timeout: 2500 }).toBe(0);
+
+  // Dragging and releasing must not trigger a burst
+  const box = (await petBtn.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 40, box.y - 30, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('.companion-burst')).toHaveCount(0);
+
+  // Pointer cancellation can leave no synthetic click. The keyboard must still work.
+  const moved = (await petBtn.boundingBox())!;
+  await page.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2);
+  await page.mouse.down();
+  await petBtn.dispatchEvent('pointercancel', { pointerId: 1 });
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await petBtn.press('Enter');
+  await expect(page.locator('.companion-burst')).toHaveCount(1);
+
+  // Motion off disables click bursts
+  await page.evaluate(() => {
+    document.documentElement.dataset.motion = 'off';
+  });
+  await petBtn.click();
+  await expect(page.locator('.companion-burst-layer')).toHaveCount(0);
+});
+
+test('system reduced motion takes priority over both motion controls', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-motion-tier', 'static');
+  await page.getByRole('button', {name:'Toggle background animation'}).click();
+  expect(await root.getAttribute('data-motion')).toBe('off');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('eugene-action', {detail:'motion'})));
+  await expect(root).toHaveAttribute('data-motion-tier', 'static');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(root).toHaveAttribute('data-motion-tier', 'immersive');
+});
+
+test('command palette replay plays on selection and preserves volume across an interrupted fade', async ({ page }) => {
+  await page.unroute('**/opening/scene.json');
+  // Keep a handle on the server-rendered player before React hydrates the page.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const audio = document.getElementById('site-audio');
+      if (audio) {
+        observer.disconnect();
+        (window as any).initialPlayer = audio;
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/');
+  await expect(page.locator('.opening-video')).toBeVisible();
+  await page.locator('.opening-skip').click();
+  const music = page.locator('#site-audio');
+  expect(await music.evaluate(el => el === (window as any).initialPlayer)).toBe(true);
+  await expect.poll(() => music.evaluate(a => (a as HTMLAudioElement).paused)).toBe(false);
+  await page.keyboard.press('Control+k');
+  await page.locator('.palette-input input').fill('Replay sunrise');
+  await page.getByRole('option', {name: /Replay sunrise opening/}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-opening-sound', 'playing');
+  await expect(music).toHaveJSProperty('paused', true);
+  await music.evaluate(el => {
+    const a = el as HTMLAudioElement;
+    a.addEventListener('playing', () => {
+      a.dataset.targetVolume = '0.5';
+      a.volume = 0.5;
+    }, {once:true});
+  });
+  await page.locator('.opening-skip').click();
+  await expect(music).toHaveJSProperty('paused', false);
+  await expect(music).toHaveAttribute('data-target-volume', '0.5');
+  await page.waitForTimeout(250);
+  await expect(music).toHaveJSProperty('volume', 0.5);
+});
+
+test('real replay triggers unmuted opening soundtrack while respecting userPaused audio and clean route lifecycle', async ({
+  page,
+}, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => {
+    if (m.type() === 'error' && !m.text().includes('401 (Unauthorized)')) {
+      errors.push(m.text());
+    }
+  });
+
+  // Override unblocked scene.json for real replay verification
+  await page.unroute('**/opening/scene.json');
+  await page.goto('/zh/');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('html')).toHaveAttribute('data-opening', 'complete');
+
+  // Exercise the actual pause control before replaying.
+  const music = page.locator('#site-audio');
+  if (await music.evaluate(a => (a as HTMLAudioElement).paused)) {
+    await page.locator('.music-toggle').click();
+  }
+  await expect(page.locator('.music-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.music-toggle').click();
+  await expect(music).toHaveAttribute('data-user-paused', '1');
+
+  // Trigger real replay click from Season studio popover
+  await page.locator('.season-pill-trigger').click();
+  await page.locator('.env-replay-btn').click();
+  await expect(page.locator('.opening-scene')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-opening', 'replaying');
+  await expect(page.locator('html')).toHaveAttribute('data-opening-sound', 'playing');
+  await expect(page.locator('.opening-video')).toHaveJSProperty('muted', false);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.opening-scene')).toHaveCount(0);
+  // Explicit userPaused stays paused after opening completes
+  expect(
+    await page.locator('#site-audio').evaluate(a => (a as HTMLAudioElement).paused),
+  ).toBe(true);
+
+  // Use client-side navigation so the player and its listeners survive the route changes.
+  for (const next of ['/zh/projects/', '/zh/reading/', '/zh/updates/', '/zh/']) {
+    const link = next === '/zh/' ? page.locator('.wordmark') : page.locator(`.footer-links a[href="${next}"]`);
+    await link.click();
+    await expect(page).toHaveURL(next);
+    await expect(page.locator('main')).toBeVisible();
+    await expect(music).toHaveJSProperty('paused', true);
+  }
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(errors).toEqual([]);
 });
 
 test('Cloud Library shows first paper above the fold on desktop, opens bilingual drawer and toggles views', async ({

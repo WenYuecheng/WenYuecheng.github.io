@@ -25,7 +25,7 @@ const NIGHT_SEASON_MESH: Record<Season, string[]> = {
 
 /**
  * Optical WebGL shader layer via @paper-design/shaders-react.
- * Active ONLY in 'immersive' motion tier; automatically paused/unmounted in 'lite' and 'static' modes.
+ * Active across all viewports whenever motion is 'immersive'; falls back cleanly if WebGL is unavailable.
  */
 export function WebGLAtmosphere() {
   const { dark, season, motionTier } = useEnvironment();
@@ -36,13 +36,12 @@ export function WebGLAtmosphere() {
 
   useEffect(() => {
     const html = document.documentElement;
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     const isOpening = () =>
       ['pending', 'playing', 'replaying'].includes(html.dataset.opening || '');
     const checkWebGL = () => {
       try {
         const probe = document.createElement('canvas');
-        const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+        const gl = probe.getContext('webgl2');
         if (!gl) return false;
         const debug = gl.getExtension('WEBGL_debug_renderer_info');
         const renderer = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : '';
@@ -55,24 +54,24 @@ export function WebGLAtmosphere() {
         return false;
       }
     };
+    let checked = false;
     const update = () => {
-      setOpeningActive(isOpening());
+      const opening = isOpening();
+      setOpeningActive(opening);
       setHidden(document.hidden);
-      setEligible(window.innerWidth >= 768 && !conn?.saveData && checkWebGL());
+      if (!opening && !checked && html.dataset.motion !== 'off') {
+        checked = true;
+        setEligible(checkWebGL());
+      }
     };
     update();
-    const mo = new MutationObserver(() => {
-      setOpeningActive(isOpening());
-    });
-    mo.observe(html, { attributes: true, attributeFilter: ['data-opening'] });
+    const mo = new MutationObserver(update);
+    mo.observe(html, { attributes: true, attributeFilter: ['data-opening', 'data-motion'] });
     const vis = () => setHidden(document.hidden);
-    const res = () => setEligible(window.innerWidth >= 768 && !conn?.saveData && checkWebGL());
     document.addEventListener('visibilitychange', vis);
-    window.addEventListener('resize', res);
     return () => {
       mo.disconnect();
       document.removeEventListener('visibilitychange', vis);
-      window.removeEventListener('resize', res);
     };
   }, []);
 
@@ -117,12 +116,12 @@ export function WebGLAtmosphere() {
           colorBloom={dayConfig.bloom}
           offsetX={0.28}
           offsetY={-0.42}
-          density={0.26}
-          spotty={0.24}
-          midIntensity={0.34}
-          midSize={0.22}
-          intensity={0.52}
-          bloom={0.3}
+          density={0.28}
+          spotty={0.26}
+          midIntensity={0.38}
+          midSize={0.24}
+          intensity={0.58}
+          bloom={0.34}
           speed={speed}
           minPixelRatio={1}
           maxPixelCount={640 * 360}

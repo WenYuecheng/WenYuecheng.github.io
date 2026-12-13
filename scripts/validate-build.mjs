@@ -9,7 +9,7 @@ if(fs.existsSync('out/images/portrait.webp')||fs.existsSync('out/images/runtime'
 if(!fs.existsSync('out/images/visitor-fox-original.webp'))throw Error('Missing public avatar');
 if(!fs.existsSync('out/images/companion/pink-front-pen.webp'))throw Error('Missing approved companion artwork');
 for(const pose of ['blink','wave','sleep','read','write','music'])if(!fs.existsSync(`out/images/companion/pink-${pose}.webp`))throw Error(`Missing companion pose ${pose}`);
-for(const layer of ['exterior-day','exterior-night','branch-spring','branch-summer','branch-autumn','branch-winter','desk-fox','desk-letters'])if(!fs.existsSync(`out/images/layers/home/${layer}.webp`))throw Error(`Missing layered home asset ${layer}`);
+for(const layer of ['exterior-day','exterior-night','branch-spring','branch-summer','branch-autumn','branch-winter','desk-letters'])if(!fs.existsSync(`out/images/layers/home/${layer}.webp`))throw Error(`Missing layered home asset ${layer}`);
 if(!fs.existsSync('out/videos/opening/sunrise-wipe.mp4'))throw Error('Missing sunrise opening video');
 if(!fs.existsSync('out/images/opening/sunrise-mist.webp'))throw Error('Missing sunrise opening artwork');
 for(const old of ['elf-turn-closed','elf-side-closed','elf-side-half','elf-side-open'])if(fs.existsSync(`out/images/opening/${old}.webp`))throw Error('Obsolete opening frame '+old);
@@ -25,4 +25,4 @@ for(const file of walk('out')){if(/portrait|images[\/]runtime|cuhk-emblem/.test(
 
 for(const name of ['profile-day','profile-night','reading-day','reading-night','updates-day','updates-night','projects-day','projects-night','wall-day','wall-night','contact-day','contact-night'])for(const variant of ['', '-mobile'])if(!fs.existsSync(`out/images/scenes/${name}${variant}.webp`))throw Error('Missing garden scene '+name+variant);
 for(const file of walk('out'))if(/\.pdf$/i.test(file))throw Error('Reading PDFs must remain outside the website: '+file);
-console.log(`Verified ${routes.length} bilingual pages, eight retained illustrations, twelve responsive garden scenes, fourteen layered & multi-pose WebP assets, no exported PDFs or private content, and removed legacy routes.`);
+console.log(`Verified ${routes.length} bilingual pages, eight retained illustrations, twelve responsive garden scenes, thirteen layered & multi-pose WebP assets, no exported PDFs or private content, and removed legacy routes.`);
