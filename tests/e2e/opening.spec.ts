@@ -304,3 +304,23 @@ test('a user tap recovers a blocked first load and the intro waits for video pla
  await expect.poll(()=>page.locator('.opening-video').evaluate(el=>(el as HTMLVideoElement).currentTime)).toBeGreaterThan(.3);
  await page.keyboard.press('Escape');
 });
+
+test('home can replay repeatedly after the initial opening is dismissed', async ({page}) => {
+  await configured(page);
+  await page.goto('/zh/');
+  await page.locator('.opening-skip').click();
+  for (let i = 0; i < 2; i++) {
+    await expect(page.locator('html')).toHaveAttribute('data-opening', 'complete');
+    await page.evaluate(() => window.dispatchEvent(new Event('opening:replay')));
+    await expect(page.locator('.opening-scene')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-opening', 'replaying');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.opening-scene')).toHaveCount(0);
+  }
+});
+
+test('slow opening configuration cannot hold the inner-page transition', async ({page}) => {
+  await page.route('**/opening/scene.json', () => {});
+  await page.goto('/zh/contact/', {waitUntil: 'domcontentloaded'});
+  await expect(page.locator('html')).toHaveAttribute('data-opening', 'complete', {timeout: 3500});
+});

@@ -10,7 +10,6 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  detectSeason,
   parseSeasonPref,
   PREF_KEYS,
   readStorage,
@@ -58,10 +57,11 @@ const EnvironmentContext = createContext<EnvironmentContextValue>({
 
 export const useEnvironment = () => useContext(EnvironmentContext);
 
-export function EnvironmentProvider({ children }: { children: ReactNode }) {
+export function EnvironmentProvider({ children, initialSeason }: { children: ReactNode; initialSeason: Season }) {
   const [dark, setDark] = useState<boolean | null>(null);
   const [seasonPref, setSeasonPrefState] = useState<SeasonPref>('auto');
-  const [season, setSeason] = useState<Season>(() => detectSeason());
+  // Hydrate with the season embedded in the static page, then apply the local date and preferences.
+  const [season, setSeason] = useState<Season>(initialSeason);
   const [motionTier, setMotionTierState] = useState<MotionTier>('immersive');
   const [sfx, setSfxState] = useState(false);
   const [companionMode, setCompanionModeState] = useState<CompanionMode>('active');

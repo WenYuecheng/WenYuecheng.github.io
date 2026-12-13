@@ -28,11 +28,9 @@ import { content, music, routeFor, type Locale } from '../data/site';
 import {
   MOTION_TIER_LABELS,
   MOTION_TIERS,
-  PREF_KEYS,
-  readStorage,
   SEASON_LABELS,
   SEASONS,
-  writeStorage,
+  type Season,
   type SeasonPref,
 } from '../lib/environment';
 import { Atmosphere } from './Atmosphere';
@@ -67,15 +65,21 @@ function formatTime(sec: number) {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children, initialSeason, initialYear }: {
+  children: ReactNode;
+  initialSeason: Season;
+  initialYear: number;
+}) {
   return (
-    <EnvironmentProvider>
-      <ShellInner>{children}</ShellInner>
+    <EnvironmentProvider initialSeason={initialSeason}>
+      <ShellInner initialYear={initialYear}>{children}</ShellInner>
     </EnvironmentProvider>
   );
 }
 
-function ShellInner({ children }: { children: ReactNode }) {
+function ShellInner({ children, initialYear }: { children: ReactNode; initialYear: number }) {
+  const [year, setYear] = useState(initialYear);
+  useEffect(() => setYear(new Date().getFullYear()), []);
   const { name, home } = useIdentity();
   const auth = useAuth();
   const pathname = usePathname();
@@ -456,7 +460,7 @@ function ShellInner({ children }: { children: ReactNode }) {
             <Link href={routeFor(locale, '/copyright/')}>{zh ? '版权说明' : 'Copyright'}</Link>
           </div>
           <small>
-            © {new Date().getFullYear()} {name}
+            © {year} {name}
           </small>
         </footer>
 
@@ -497,23 +501,11 @@ export function BackgroundMusic({ locale }: { locale: Locale }) {
   const [progress, setProgress] = useState({ time: 0, duration: 0 });
   const [volume, setVolume] = useState(music.volume);
   const [spectrum, setSpectrum] = useState<number[]>(() => Array(12).fill(0.18));
-  const [sfxOn, setSfxOn] = useState(false);
-
-  useEffect(() => {
-    setSfxOn(readStorage(PREF_KEYS.sfx) === 'on');
-    const syncSfx = () => {
-      setSfxOn(document.documentElement.dataset.sfx === 'on');
-    };
-    const mo = new MutationObserver(syncSfx);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-sfx'] });
-    return () => mo.disconnect();
-  }, []);
+  const { sfx: sfxOn, setSfx } = useEnvironment();
 
   const toggleSfx = () => {
     const next = !sfxOn;
-    setSfxOn(next);
-    writeStorage(PREF_KEYS.sfx, next ? 'on' : 'off');
-    document.documentElement.dataset.sfx = next ? 'on' : 'off';
+    setSfx(next);
     if (next) sfxWindChime();
   };
 

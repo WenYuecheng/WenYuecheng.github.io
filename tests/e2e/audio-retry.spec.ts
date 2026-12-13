@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 test.beforeEach(async({page})=>{await page.route('**/opening/scene.json',r=>r.fulfill({json:{enabled:false}}));});
 import { createRequire } from 'node:module';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -9,7 +9,9 @@ import { pathToFileURL } from 'node:url';
 // track and media events never enter the static export or public music config.
 test('audio error clears after confirmed retry playback',async({page},info)=>{
  test.skip(info.project.name!=='desktop','One browser fixture covers the shared component state.');
- const root=process.cwd(),fixture=await mkdtemp(join(root,'.superpowers/audio-fixture-'));
+ const root=process.cwd();
+ await mkdir(join(root,'.superpowers'),{recursive:true});
+ const fixture=await mkdtemp(join(root,'.superpowers/audio-fixture-'));
  const require=createRequire(import.meta.resolve('vitest/package.json'));
  const {createServer}=await import(pathToFileURL(require.resolve('vite')).href);
  await writeFile(join(fixture,'index.html'),'<html><body><audio id="site-audio" src="/test-track.mp3"></audio><div id="root"></div><script type="module" src="/entry.tsx"></script></body></html>');

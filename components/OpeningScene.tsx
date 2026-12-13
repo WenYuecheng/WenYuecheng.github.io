@@ -69,16 +69,17 @@ export function OpeningScene() {
         };
         const still =
           html.dataset.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (still) {
+          completeShort();
+          return;
+        }
+        shortTimer = setTimeout(completeShort, 680);
         void fetch('/opening/scene.json', { signal: controller.signal, cache: 'no-store' })
           .then(res => (res.ok ? res.json() : null))
           .then(raw => {
             if (shortDone) return;
             const cfg = parseOpeningScene(raw);
-            if (!cfg || still) {
-              completeShort();
-            } else {
-              shortTimer = setTimeout(completeShort, 680);
-            }
+            if (!cfg) completeShort();
           })
           .catch(() => completeShort());
         const onEsc = (e: KeyboardEvent) => {
@@ -104,6 +105,8 @@ export function OpeningScene() {
     let unlock: (() => void) | undefined;
 
     const finalize = () => {
+      // A finished effect also cleans up when a new replay starts. Leave the new replay intact.
+      if (cancelled) return;
       cancelled = true;
       controller.abort();
       clearTimeout(ending);

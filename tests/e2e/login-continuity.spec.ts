@@ -1,9 +1,11 @@
+import {privateHome} from './private-fixture';
 import {test,expect} from '@playwright/test';
 test.beforeEach(async({page})=>{await page.route('**/opening/scene.json',r=>r.fulfill({json:{enabled:false}}));});
 const token='s'.repeat(43),expiresAt=new Date(Date.now()+8*3600_000).toISOString();
 const user={id:'same-visitor',email:'reader@school.edu',nickname:'月下听风的小狐狸',role:'user'};
 test.beforeEach(async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('yuecheng-motion','off'));
+ await page.route('**/content/home**',r=>r.fulfill({json:privateHome}));
  await page.route('**/auth/config',r=>r.fulfill({json:{deliveryMode:'smtp',devMailbox:false,privacyVersion:'2026-10-28.2'}}));
 });
 test('pending email verification survives refresh without sending another code',async({page})=>{

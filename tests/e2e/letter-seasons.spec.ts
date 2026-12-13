@@ -259,3 +259,73 @@ test('all core routes maintain zero horizontal overflow across 320px to 1920px v
     }
   }
 });
+
+test('static pages hydrate across calendar boundaries before applying the local season', async ({page}) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  for (const [month, season] of [[3, 'spring'], [9, 'autumn']] as const) {
+    await page.clock.setFixedTime(new Date(2031, month, 15));
+    await page.goto('/zh/');
+    await expect(page.locator('html')).toHaveAttribute('data-opening', 'complete');
+    await expect(page.locator('.window-cinema-hero')).toHaveClass(new RegExp('season-' + season));
+    await expect(page.locator('.site-footer small')).toContainText('2031');
+  }
+  expect(errors).toEqual([]);
+});
+
+test('vinyl controls and the environment menu share one sound preference', async ({page}, info) => {
+  await page.goto('/zh/');
+  if (info.project.name === 'desktop') {
+    await page.locator('.music-deck-toggle').click();
+    await page.locator('.vinyl-sfx-toggle').click();
+    await page.locator('.season-pill-trigger').click();
+    const sound = page.locator('.env-inline-toggle').first();
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+    await sound.click();
+    await expect(page.locator('.vinyl-sfx-toggle')).toHaveAttribute('aria-pressed', 'false');
+  } else {
+    await expect(page.locator('html')).toHaveAttribute('data-opening', 'complete');
+    await page.locator('.season-pill-trigger').click();
+    await page.locator('.env-inline-toggle').first().click();
+    await expect(page.locator('html')).toHaveAttribute('data-sfx', 'on');
+  }
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-sfx', info.project.name === 'desktop' ? 'off' : 'on');
+});
+
+test('both navigation bars and the season panel stay inside narrow viewports', async ({page}) => {
+  for (const path of ['/contact/', '/zh/contact/']) {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 430, 768, 920]) {
+      await page.setViewportSize({width, height: 680});
+      await page.locator('.season-pill-trigger').click();
+      await expect(page.locator('.env-studio-popover')).toBeVisible();
+      const clipped = await page.locator('.nav-tools > :is(a, button), .season-pill-trigger, .env-studio-popover')
+        .evaluateAll(nodes => nodes.filter(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.width && (rect.left < 0 || rect.right > innerWidth || rect.bottom > innerHeight);
+        }).map(node => node.className));
+      expect(clipped, path + ' at ' + width).toEqual([]);
+      await page.keyboard.press('Escape');
+    }
+  }
+});
+
+test('English library and wall controls fit the narrowest phone', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 844});
+  await page.goto('/reading/');
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('.topic-pill-bg').first()).toHaveCSS('position', 'absolute');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.locator('.more-topics-btn').click();
+  const input = page.locator('.topics-popover input');
+  await input.click();
+  await input.fill('Memory');
+  await page.locator('.popover-topic-item', {hasText:'Memory'}).first().click();
+  await expect(page.locator('.topics-popover')).toHaveCount(0);
+  await page.goto('/guestbook/');
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('.wall-view-switch')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

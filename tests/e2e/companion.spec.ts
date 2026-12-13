@@ -41,6 +41,7 @@ test('dragging moves the mascot without speaking and keeps it inside the viewpor
 
 test('English dialogue, keyboard movement, reset and motion preference work',async({page})=>{
  await page.goto('/');const pet=page.locator('.companion-button');
+ await expect(page.locator('html')).toHaveAttribute('data-opening','complete');
  await pet.focus();await page.keyboard.press('Enter');
  await expect(page.locator('.companion-speech-text')).toHaveText("We're both a little too much.");
  await page.keyboard.press('Space');

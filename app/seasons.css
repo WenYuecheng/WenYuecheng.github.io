@@ -1633,6 +1633,7 @@ html[lang='en'] h3 {
 }
 
 .reading-filter-strip {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1653,16 +1654,31 @@ html[lang='en'] h3 {
   flex-shrink: 0;
 }
 
+/* Let the filter strip anchor the menu outside the scrolling topic row. */
 .more-topics-anchor {
+  flex: none;
+}
+
+.topic-pill > .topic-pill-bg {
+  position: absolute;
+  z-index: 0;
+}
+
+.topic-pill > svg {
   position: relative;
+  z-index: 1;
+}
+
+.paper-actions {
+  flex-wrap: wrap;
 }
 
 .topics-popover {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  right: 0;
   z-index: 42;
-  width: min(360px, calc(100vw - 36px));
+  width: min(360px, 100%);
   padding: 14px;
   border-radius: 18px;
   display: grid;
@@ -3075,6 +3091,64 @@ html[lang='en'] h3 {
 /* ==========================================================================
    10. Responsive Adaptations (320, 390, 430, 768, 1280, 1440, 1920) & Static Tier
    ========================================================================== */
+
+/* Keep the controls usable even when the header clips overflowing descendants. */
+.nav-tools .language-control {
+  white-space: nowrap;
+}
+
+.env-studio-popover {
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 601px) and (max-width: 900px) {
+  .nav-tools .mobile-menu { display: grid; }
+  .main-nav {
+    display: none;
+    position: absolute;
+    inset: 100% 0 auto;
+    margin: 0;
+    padding: 12px;
+    background: var(--garden-paper);
+    border-radius: 0 0 20px 20px;
+  }
+  .main-nav.is-open { display: flex; justify-content: space-around; }
+  .main-nav a { padding: 12px 6px; }
+  .main-nav a.active::after { bottom: 4px; }
+}
+
+@media (max-width: 600px) {
+  .journal-editorial-hero.is-compact-shelf-hero {
+    grid-template-columns: minmax(0, 1fr) 70px;
+    gap: 8px;
+    padding-inline: 6px;
+  }
+  .journal-editorial-hero.is-compact-shelf-hero .journal-emblem { width: 70px; }
+  html[lang=en] .journal-editorial-hero.is-compact-shelf-hero h1 { font-size: 38px; }
+  .wall-toolbar { flex-wrap: wrap; gap: 12px; }
+  .wall-toolbar .wall-toolbar-actions { width: 100%; justify-content: space-between; }
+  .reading-filter-strip .topic-pills { flex-basis: 100%; }
+  .reading-filter-strip .reading-count { margin-left: auto; }
+  .env-studio-wrap { position: static; }
+  .env-studio-popover { right: 14px; top: calc(100% + 4px); }
+  .nav-inner { width: calc(100% - 16px); gap: 4px; }
+  .season-pill-trigger { justify-content: center; padding: 4px; width: 34px; height: 34px; }
+  .season-pill-trigger svg { display: none; }
+}
+
+@media (max-width: 420px) {
+  .wordmark-orbit { display: none; }
+  .wordmark > span:nth-child(2) { font-size: 20px; }
+  .nav-tools { gap: 0; }
+  .nav-tools .language-control { padding-inline: 3px; }
+}
+
+@media (max-width: 360px) {
+  .wordmark > span:nth-child(2) { font-size: 17px; }
+  .nav-tools .icon-button, .nav-tools .account-control, .season-pill-trigger { width: 30px; }
+}
 
 @media (max-width: 1024px) {
   .agent-stage-nodes {

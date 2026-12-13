@@ -72,8 +72,10 @@ test('each full-page scene really moves and respects the motion switch',async({p
   await page.goto(path);await expect(page.locator('.route-scenery')).toHaveAttribute('data-scene',kind);
   const art=page.locator('.route-scenery-art');await expect(art.locator('img')).toHaveAttribute('src',new RegExp(file));
   await expect(art).toHaveCSS('animation-name','route-scenery-drift');
-  const before=await art.evaluate(el=>getComputedStyle(el).transform);await page.waitForTimeout(160);
-  expect(await art.evaluate(el=>getComputedStyle(el).transform)).not.toBe(before);
+  const before=await art.evaluate(el=>getComputedStyle(el).transform);
+  await expect.poll(()=>art.evaluate(el=>getComputedStyle(el).transform),{
+   message: path+' scenery must advance after the first painted frame',timeout:2500,
+  }).not.toBe(before);
   await page.locator('.site-footer').scrollIntoViewIfNeeded();
   const coverage=await art.evaluate(el=>{const r=el.getBoundingClientRect();return r.top<=0&&r.left<=0&&r.bottom>=innerHeight&&r.right>=innerWidth;});expect(coverage).toBe(true);
   await page.evaluate(()=>document.documentElement.dataset.motion='off');await expect(art).toHaveCSS('animation-name','none');await expect(page.locator('.route-scenery-motes')).not.toBeVisible();
