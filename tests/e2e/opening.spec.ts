@@ -232,10 +232,21 @@ test('browser history cache restoration does not start another opening',async({p
  await expect(page.locator('html')).toHaveAttribute('data-opening','complete');await expect(page.locator('.opening-scene')).toHaveCount(0);await expect(page.locator('.site-experience')).not.toHaveAttribute('inert','');
 });
 
-test('entering a shared inner-page link also shows the opening and keeps its destination',async({page})=>{
- await configured(page);await page.goto('/zh/reading/');await expect(page.locator('.opening-scene')).toBeVisible();
- await page.keyboard.press('Escape');await expect(page).toHaveURL('/zh/reading/');
+test('entering a shared inner-page link uses a short transition without the 10s opening and manual replay restores scroll position',async({page})=>{
+ await configured(page);await page.goto('/zh/reading/',{waitUntil:'domcontentloaded'});
+ await expect(page.locator('.opening-scene')).toHaveCount(0);
+ await expect(page.locator('html')).toHaveAttribute('data-opening','complete',{timeout:3500});
+ await expect(page).toHaveURL('/zh/reading/');
  await expect(page.locator('.journal-page')).toBeVisible();
+ await page.evaluate(()=>window.scrollTo({top:280,behavior:'instant'}));
+ await expect.poll(()=>page.evaluate(()=>Math.round(window.scrollY))).toBeGreaterThanOrEqual(200);
+ const beforeY=await page.evaluate(()=>Math.round(window.scrollY));
+ await page.evaluate(()=>window.dispatchEvent(new Event('opening:replay')));
+ await expect(page.locator('.opening-scene')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.opening-scene')).toHaveCount(0);
+ await expect(page).toHaveURL('/zh/reading/');
+ await expect.poll(()=>page.evaluate(()=>Math.round(window.scrollY))).toBeCloseTo(beforeY,-1);
 });
 
 test('returning to the home tab from the background does not replay the opening',async({page})=>{

@@ -1,47 +1,64 @@
 'use client';
-/** Ripple primitive adapted from XinghuisamaBlogs (CC BY-NC 4.0); enhanced with layered watercolor rings & petal sparks. */
-import {useEffect, useRef} from 'react';
+/** Ripple primitive adapted from XinghuisamaBlogs (CC BY-NC 4.0); coordinated via unified RAF hub. */
+import { useEffect, useRef } from 'react';
+import { subscribeRaf } from '../lib/raf-hub';
 
-type Spark = {angle: number; speed: number; size: number; tilt: number};
-type Ripple = {x: number; y: number; start: number; sparks: Spark[]};
+type Spark = { angle: number; speed: number; size: number; tilt: number };
+type Ripple = { x: number; y: number; start: number; sparks: Spark[] };
 
 export function ClickEffect() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let ripples: Ripple[] = [];
-    let frame = 0;
     let width = 0;
     let height = 0;
+    let unsub: (() => void) | null = null;
+
     const enabled = () => !reduced.matches && document.documentElement.dataset.motion !== 'off';
+
+    const stopLoop = () => {
+      if (unsub) {
+        unsub();
+        unsub = null;
+      }
+    };
+
     const clear = () => {
-      cancelAnimationFrame(frame);
-      frame = 0;
+      stopLoop();
       ripples = [];
       context.clearRect(0, 0, width, height);
     };
+
     const resize = () => {
-      width = innerWidth;
-      height = innerHeight;
-      const ratio = Math.min(devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
     };
+
     const draw = (now: number) => {
-      frame = 0;
       context.clearRect(0, 0, width, height);
       if (!enabled()) {
-        ripples = [];
+        clear();
         return;
       }
       ripples = ripples.filter(r => now - r.start < 850);
+      if (!ripples.length) {
+        stopLoop();
+        return;
+      }
       const dark = document.documentElement.classList.contains('dark');
-      const color = dark ? '169,190,255' : '184,121,158';
-      const accent = dark ? '255,224,168' : '212,166,127';
+      const color = dark ? '233,169,184' : '184,121,158';
+      const accent = dark ? '232,184,118' : '212,166,127';
+
       for (const ripple of ripples) {
         const progress = Math.max(0, (now - ripple.start) / 850);
         const eased = 1 - Math.pow(1 - progress, 3);
@@ -83,29 +100,37 @@ export function ClickEffect() {
         }
         context.restore();
       }
-      if (ripples.length) frame = requestAnimationFrame(draw);
     };
+
     const click = (event: PointerEvent) => {
       if (!enabled() || event.button !== 0 || !event.isPrimary) return;
-      if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')
+      ) {
+        return;
+      }
       const base = Math.random() * Math.PI * 2;
-      const sparks: Spark[] = Array.from({length: 5}, (_, i) => ({
+      const sparks: Spark[] = Array.from({ length: 5 }, (_, i) => ({
         angle: base + (i * Math.PI * 2) / 5 + (Math.random() - 0.5) * 0.35,
         speed: 26 + Math.random() * 24,
         size: 2.1 + Math.random() * 1.6,
         tilt: Math.random() * Math.PI,
       }));
-      ripples.push({x: event.clientX, y: event.clientY, start: performance.now(), sparks});
+      ripples.push({ x: event.clientX, y: event.clientY, start: performance.now(), sparks });
       if (ripples.length > 12) ripples.shift();
-      if (!frame) frame = requestAnimationFrame(draw);
+      if (!unsub) unsub = subscribeRaf('click-effects', draw);
     };
-    const preference = () => {if (!enabled()) clear();};
+
+    const preference = () => {
+      if (!enabled()) clear();
+    };
     resize();
     window.addEventListener('resize', resize);
-    window.addEventListener('pointerdown', click, {passive: true});
+    window.addEventListener('pointerdown', click, { passive: true });
     reduced.addEventListener('change', preference);
     const observer = new MutationObserver(preference);
-    observer.observe(document.documentElement, {attributes: true, attributeFilter: ['data-motion']});
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
     return () => {
       clear();
       window.removeEventListener('resize', resize);
@@ -114,5 +139,6 @@ export function ClickEffect() {
       observer.disconnect();
     };
   }, []);
+
   return <canvas className="click-effects" ref={canvasRef} aria-hidden="true" />;
 }

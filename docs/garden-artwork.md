@@ -30,3 +30,11 @@ Projects (including both detail routes) now use `projects-day/night`; the wall, 
 The project pair reuses the original hero paintings. Wall day reuses the original sunset greenhouse; Contact day reuses the original seaside mailbox garden. Two new night edits were made with the built-in imagegen tool, preserving the original composition while changing light, sky and reflections. Original outputs are saved as `artwork/originals/scenes/wall-night.png` and `contact-night.png`; [the prompt set](../artwork/originals/scenes/route-night-prompts.json) records both requests. No API key or new image service is used by the website.
 
 The six additional scene states have desktop/mobile WebPs in `public/images/scenes/`; mobile crops retain the greenhouse at the left or mailbox at the right. The complete twelve-state set has twenty-four WebPs totaling about5MB on disk. Requests load only the active route/theme/viewport; saved night preferences do not fetch day art first. PNG masters stay out of the export.
+
+## "A Letter Through the Seasons" layered & multi-pose assets — 2026-12-12
+
+Fourteen original style-matched anime layers and companion pose variations generated with the built-in image generator and processed via `scripts/build-layered-assets.mjs` (`pnpm assets:layers`):
+
+- **Home 2.5D window study layers (`public/images/layers/home/`)**: unobstructed `exterior-day.webp` and `exterior-night.webp` (1536×1024), seasonal overhanging foreground branches `branch-spring.webp`, `branch-summer.webp`, `branch-autumn.webp`, `branch-winter.webp` (960×720 RGBA WebP), and interactive desk props `desk-fox.webp` (320×320 RGBA WebP) and `desk-letters.webp` (360×280 RGBA WebP).
+- **Multi-pose companion sprites (`public/images/companion/`)**: contextual 640×640 transparent RGBA WebPs aligned to `pink-front-pen.webp` — `pink-blink.webp`, `pink-wave.webp`, `pink-sleep.webp`, `pink-read.webp`, `pink-write.webp`, and `pink-music.webp`.
+- All fourteen shipped WebP files total ~1.23 MB on disk; raw master files stay in `artwork/originals/letter-seasons/` (ignored by Git and excluded from `out/`).

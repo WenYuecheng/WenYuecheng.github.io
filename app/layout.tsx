@@ -12,6 +12,7 @@ import './storybook.css';
 import './garden.css';
 import './correspondence.css';
 import './dynamic-polish.css';
+import './seasons.css';
 import { Shell } from '../components/Shell';
 import { AuthProvider } from '../components/Auth';
 import { MotionProvider } from '../components/motion/MotionProvider';

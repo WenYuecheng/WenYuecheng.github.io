@@ -1,33 +1,44 @@
 'use client';
-import {useEffect, useState, type ComponentType} from 'react';
-import type {GodRaysProps, MeshGradientProps} from '@paper-design/shaders-react';
-import {useMotionEnabled} from './motion/MotionProvider';
+import { useEffect, useState, type ComponentType } from 'react';
+import type { GodRaysProps, MeshGradientProps } from '@paper-design/shaders-react';
+import type { Season } from '../lib/environment';
+import { useEnvironment } from './EnvironmentProvider';
 
 type ShaderBundle = {
   GodRays: ComponentType<GodRaysProps>;
   MeshGradient: ComponentType<MeshGradientProps>;
 };
 
-const DAY_RAYS = ['#fff2cb', '#f7d2df', '#e5dbf9', '#fde2c4'];
-const NIGHT_MESH = ['#211a36', '#45315f', '#6b497c', '#263659'];
+const DAY_SEASON_RAYS: Record<Season, { rays: string[]; bloom: string }> = {
+  spring: { rays: ['#fff8ef', '#f6cfd9', '#e9a9b8', '#fde5cb'], bloom: '#ffe9d2' },
+  summer: { rays: ['#fffdf4', '#d8f1e5', '#cde6f7', '#faeac6'], bloom: '#eff9ec' },
+  autumn: { rays: ['#fff3d9', '#f4cfa4', '#e8b876', '#eab09e'], bloom: '#ffe1b5' },
+  winter: { rays: ['#ffffff', '#e6eef9', '#efe7f4', '#fdf4e7'], bloom: '#f2f6ff' },
+};
+
+const NIGHT_SEASON_MESH: Record<Season, string[]> = {
+  spring: ['#171d38', '#3c2e4f', '#62465f', '#283358'],
+  summer: ['#131b36', '#213558', '#42476d', '#1c2a4d'],
+  autumn: ['#1b1c34', '#4a334a', '#62465f', '#3d2f42'],
+  winter: ['#141a33', '#272f52', '#4c415e', '#1c2544'],
+};
 
 /**
  * Optical WebGL shader layer via @paper-design/shaders-react.
- * Uses GodRays in day mode and MeshGradient in night mode; skips itself cleanly on
- * mobile viewports, saveData, reduced motion, motion-off, or when WebGL is unavailable.
+ * Active ONLY in 'immersive' motion tier; automatically paused/unmounted in 'lite' and 'static' modes.
  */
 export function WebGLAtmosphere() {
-  const motion = useMotionEnabled();
+  const { dark, season, motionTier } = useEnvironment();
   const [shaders, setShaders] = useState<ShaderBundle | null>(null);
-  const [dark, setDark] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [openingActive, setOpeningActive] = useState(false);
   const [eligible, setEligible] = useState(false);
 
   useEffect(() => {
     const html = document.documentElement;
-    const conn = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection;
-    const isOpening = () => html.dataset.opening === 'pending' || html.dataset.opening === 'playing';
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    const isOpening = () =>
+      ['pending', 'playing', 'replaying'].includes(html.dataset.opening || '');
     const checkWebGL = () => {
       try {
         const probe = document.createElement('canvas');
@@ -45,19 +56,17 @@ export function WebGLAtmosphere() {
       }
     };
     const update = () => {
-      setDark(html.classList.contains('dark'));
       setOpeningActive(isOpening());
       setHidden(document.hidden);
-      setEligible(innerWidth >= 680 && !conn?.saveData && checkWebGL());
+      setEligible(window.innerWidth >= 768 && !conn?.saveData && checkWebGL());
     };
     update();
     const mo = new MutationObserver(() => {
-      setDark(html.classList.contains('dark'));
       setOpeningActive(isOpening());
     });
-    mo.observe(html, {attributes: true, attributeFilter: ['class', 'data-opening']});
+    mo.observe(html, { attributes: true, attributeFilter: ['data-opening'] });
     const vis = () => setHidden(document.hidden);
-    const res = () => setEligible(innerWidth >= 680 && !conn?.saveData && checkWebGL());
+    const res = () => setEligible(window.innerWidth >= 768 && !conn?.saveData && checkWebGL());
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('resize', res);
     return () => {
@@ -67,52 +76,57 @@ export function WebGLAtmosphere() {
     };
   }, []);
 
+  const active = eligible && motionTier === 'immersive' && !openingActive;
+
   useEffect(() => {
-    if (!eligible || !motion || openingActive || shaders) return;
+    if (!active || shaders) return;
     let cancelled = false;
     void import('@paper-design/shaders-react')
       .then(mod => {
-        if (!cancelled) setShaders({GodRays: mod.GodRays, MeshGradient: mod.MeshGradient});
+        if (!cancelled) setShaders({ GodRays: mod.GodRays, MeshGradient: mod.MeshGradient });
       })
       .catch(() => {});
-    return () => {cancelled = true;};
-  }, [eligible, motion, openingActive, shaders]);
+    return () => {
+      cancelled = true;
+    };
+  }, [active, shaders]);
 
-  if (!eligible || !motion || openingActive || !shaders) return null;
-  const speed = hidden ? 0 : dark ? 0.16 : 0.22;
-  const {GodRays, MeshGradient} = shaders;
+  if (!active || !shaders || dark === null) return null;
+  const speed = hidden ? 0 : dark ? 0.15 : 0.2;
+  const { GodRays, MeshGradient } = shaders;
+  const dayConfig = DAY_SEASON_RAYS[season];
 
   return (
     <div className="webgl-atmosphere" aria-hidden="true">
       {dark ? (
         <MeshGradient
-          colors={NIGHT_MESH}
-          distortion={0.62}
-          swirl={0.42}
+          colors={NIGHT_SEASON_MESH[season]}
+          distortion={0.58}
+          swirl={0.38}
           grainMixer={0.04}
           grainOverlay={0}
           speed={speed}
           minPixelRatio={1}
           maxPixelCount={640 * 360}
-          style={{width: '100%', height: '100%', position: 'absolute', inset: 0}}
+          style={{ width: '100%', height: '100%', position: 'absolute', inset: 0 }}
         />
       ) : (
         <GodRays
-          colors={DAY_RAYS}
+          colors={dayConfig.rays}
           colorBack="#00000000"
-          colorBloom="#ffe9c8"
+          colorBloom={dayConfig.bloom}
           offsetX={0.28}
           offsetY={-0.42}
-          density={0.28}
-          spotty={0.26}
-          midIntensity={0.35}
+          density={0.26}
+          spotty={0.24}
+          midIntensity={0.34}
           midSize={0.22}
-          intensity={0.55}
-          bloom={0.32}
+          intensity={0.52}
+          bloom={0.3}
           speed={speed}
           minPixelRatio={1}
           maxPixelCount={640 * 360}
-          style={{width: '100%', height: '100%', position: 'absolute', inset: 0}}
+          style={{ width: '100%', height: '100%', position: 'absolute', inset: 0 }}
         />
       )}
     </div>

@@ -1,10 +1,10 @@
 import config from '../public/opening/scene.json';
-import {parseOpeningScene} from '../lib/opening';
+import { parseOpeningScene } from '../lib/opening';
 
-export const openingPoster=parseOpeningScene(config)?.image;
+export const openingPoster = parseOpeningScene(config)?.image;
 
 // These rules and the bootstrap execute in <head>, before any page content paints.
-export const openingGateStyles=`
+export const openingGateStyles = `
 #opening-bootstrap{display:none}
 html[data-opening=pending]{overflow:hidden}
 html[data-opening=pending] .site-experience{visibility:hidden!important}
@@ -19,23 +19,64 @@ html #opening-bootstrap .opening-bootstrap-line{width:140px;height:1px;margin:au
 .opening-bootstrap-zh{display:none}
 html[lang=zh-CN] .opening-bootstrap-en{display:none}
 html[lang=zh-CN] .opening-bootstrap-zh{display:inline}
+#opening-short-veil{display:none;pointer-events:none}
+html[data-opening=short]:not([data-motion=off]) #opening-short-veil{display:block;position:fixed;inset:0;z-index:195;background:radial-gradient(ellipse at 65% 28%,rgba(255,248,239,.92),rgba(233,169,184,.36) 52%,rgba(255,248,239,.88));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:opening-short-reveal .72s cubic-bezier(.22,1,.36,1) forwards}
+html.dark[data-opening=short]:not([data-motion=off]) #opening-short-veil{background:radial-gradient(ellipse at 65% 28%,rgba(23,29,56,.92),rgba(98,70,95,.45) 55%,rgba(23,29,56,.9))}
 @keyframes opening-bootstrap-breathe{from{opacity:.35;transform:scale(.96)}to{opacity:1;transform:scale(1.04)}}
+@keyframes opening-short-reveal{0%{opacity:.95;transform:scale(1.02)}100%{opacity:0;transform:scale(1)}}
 `;
 
-export const openingBootstrap=`(()=>{
+export const openingBootstrap = `(()=>{
 const root=document.documentElement;
+const cleanPath=location.pathname.replace(/\\/+$/,'')||'/';
+const isHome=cleanPath==='/'||cleanPath==='/zh'||location.search.includes('intro=preview');
 root.lang=location.pathname.startsWith('/zh')?'zh-CN':'en';root.dataset.motion='on';
-try{root.classList.toggle('dark',localStorage.getItem('yuecheng-theme')==='dark');root.dataset.motion=localStorage.getItem('yuecheng-motion')==='off'?'off':'on'}catch{}
+const month=new Date().getMonth()+1;
+let season=month>=3&&month<=5?'spring':month>=6&&month<=8?'summer':month>=9&&month<=11?'autumn':'winter';
+try{
+root.classList.toggle('dark',localStorage.getItem('yuecheng-theme')==='dark');
+const savedMotion=localStorage.getItem('yuecheng-motion');
+const savedTier=localStorage.getItem('yuecheng-motion-tier');
+const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const off=reduced||savedMotion==='off'||savedTier==='static';
+root.dataset.motion=off?'off':'on';
+root.dataset.motionTier=off?'static':(savedTier==='lite'||savedTier==='immersive'?savedTier:(innerWidth<768?'lite':'immersive'));
+const sp=localStorage.getItem('yuecheng-season');
+if(sp==='spring'||sp==='summer'||sp==='autumn'||sp==='winter')season=sp;
+root.dataset.sfx=localStorage.getItem('yuecheng-sfx')==='on'?'on':'off';
+}catch{}
+root.dataset.season=season;
 if(!${Boolean(parseOpeningScene(config))})return;
+if(isHome){
 root.dataset.opening='pending';
 const release=()=>{if(root.dataset.opening!=='pending')return;root.dataset.opening='skipped';document.dispatchEvent(new Event('opening:skip'))};
 const click=e=>{if(e.target instanceof Element&&e.target.closest('#opening-bootstrap-skip'))release()};
 const key=e=>{if(e.key==='Escape')release()};
 document.addEventListener('click',click);window.addEventListener('keydown',key);
+}else{
+root.dataset.opening='short';
+}
 })();`;
 
-export function OpeningGate(){return <div id="opening-bootstrap" role="status" aria-live="polite">
- <div className="opening-bootstrap-halo" aria-hidden="true"/>
- <div className="opening-bootstrap-copy"><strong>Eugene</strong><p><span className="opening-bootstrap-en">Follow the light into my world.</span><span className="opening-bootstrap-zh">循着微光，走进我的世界。</span></p><div className="opening-bootstrap-line" aria-hidden="true"/></div>
- <button type="button" id="opening-bootstrap-skip"><span className="opening-bootstrap-en">Skip intro</span><span className="opening-bootstrap-zh">跳过动画</span></button>
- </div>;}
+export function OpeningGate() {
+  return (
+    <>
+      <div id="opening-bootstrap" role="status" aria-live="polite">
+        <div className="opening-bootstrap-halo" aria-hidden="true" />
+        <div className="opening-bootstrap-copy">
+          <strong>Eugene</strong>
+          <p>
+            <span className="opening-bootstrap-en">Follow the light into my world.</span>
+            <span className="opening-bootstrap-zh">循着微光，走进我的世界。</span>
+          </p>
+          <div className="opening-bootstrap-line" aria-hidden="true" />
+        </div>
+        <button type="button" id="opening-bootstrap-skip">
+          <span className="opening-bootstrap-en">Skip intro</span>
+          <span className="opening-bootstrap-zh">跳过动画</span>
+        </button>
+      </div>
+      <div id="opening-short-veil" aria-hidden="true" />
+    </>
+  );
+}

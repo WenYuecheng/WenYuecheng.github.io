@@ -13,4 +13,6 @@ __pycache__/
 
 *.tsbuildinfo
 artwork/originals/scenes/*.png
+artwork/originals/letter-seasons/*.png
+artwork/originals/letter-seasons/*.jpg
 .pytest_cache/
