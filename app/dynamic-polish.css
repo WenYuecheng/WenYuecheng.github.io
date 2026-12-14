@@ -338,51 +338,6 @@
   100% { transform: scale(1) translateY(0); }
 }
 
-/* Walkthrough enhanced progress track */
-.walkthrough-track {
-  position: relative;
-  height: 3px;
-  border-radius: 99px;
-  background: var(--line);
-  margin: 0 0 18px;
-  overflow: hidden;
-}
-
-.walkthrough-track > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--anime-pink), var(--accent));
-  transition: width .35s var(--ease-spring);
-}
-
-.flow-stages button {
-  position: relative;
-  overflow: hidden;
-  transition: transform .18s ease, border-color .2s ease;
-}
-
-.flow-stages button:hover {
-  transform: translateY(-1px);
-}
-
-.flow-stage-pill {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: #715487;
-  z-index: 0;
-}
-
-.solaceai .flow-stage-pill {
-  background: #8a5e39;
-}
-
-.flow-stages button > * {
-  position: relative;
-  z-index: 1;
-}
-
 /* Companion speech entrance (unmounts synchronously when closed) */
 .companion-speech {
   animation: companion-bubble-in .22s var(--ease-spring) both;

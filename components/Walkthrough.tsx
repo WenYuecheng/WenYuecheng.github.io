@@ -1,14 +1,22 @@
 'use client';
 import { useEffect, useState, type KeyboardEvent } from 'react';
-import { AnimatePresence, m } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Check, GitBranch, Pause, Play, RotateCcw } from 'lucide-react';
-import { useMotionEnabled } from './motion/MotionProvider';
+import { ArrowLeft, ArrowRight, Check, Pause, Play, RotateCcw } from 'lucide-react';
+
+function FlowTrace({ wave, progress }: { wave: boolean; progress: number }) {
+  const path = wave
+    ? 'M1 18 H32 Q36 18 40 12 T48 18 T56 18 Q62 -12 69 18 T82 18 Q87 4 92 18 T102 18 Q106 13 110 18 H151'
+    : 'M1 18 H35 C53 18 48 5 66 5 H91 C110 5 101 18 122 18 H151';
+  return (
+    <svg className="flow-trace" viewBox="0 0 152 36" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      {!wave && <path opacity=".38" d="M35 18 C53 18 48 31 66 31 H91 C110 31 101 18 122 18" />}
+      <path d={path} opacity=".24" />
+      <path d={path} pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} />
+    </svg>
+  );
+}
 
 export function Walkthrough({
-  stages,
-  locale,
-  slug,
-  explanations,
+  stages, locale, slug, explanations,
 }: {
   stages: string[];
   locale: 'en' | 'zh';
@@ -16,184 +24,79 @@ export function Walkthrough({
   explanations: string[];
 }) {
   const [step, setStep] = useState(0);
-  const [dir, setDir] = useState(1);
   const [playing, setPlaying] = useState(false);
-  const motion = useMotionEnabled();
   const zh = locale === 'zh';
-
-  const go = (next: number, manual = true) => {
-    if (manual) setPlaying(false);
-    const bounded = (next + stages.length) % stages.length;
-    setDir(bounded >= step ? 1 : -1);
-    setStep(bounded);
-  };
+  const count = stages.length;
+  const last = step === count - 1;
+  const number = (n: number) => String(n).padStart(2, '0');
 
   useEffect(() => {
-    if (!playing || stages.length <= 1) return;
+    if (!playing) return;
+    const delay = Math.max(5500, (explanations[step]?.length ?? 0) * (zh ? 170 : 58));
     const timer = window.setTimeout(() => {
-      if (step < stages.length - 1) {
-        setDir(1);
-        setStep(s => s + 1);
-      } else {
-        setPlaying(false);
-      }
-    }, 2200);
+      if (last) setPlaying(false);
+      else setStep(n => n + 1);
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [playing, step, stages.length]);
+  }, [playing, step, last, zh, explanations]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      go(step + 1);
-    } else if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      go(step - 1);
-    } else if (event.key === ' ') {
-      if (event.target === event.currentTarget) {
-        event.preventDefault();
-        setPlaying(p => !p);
-      }
-    }
+  if (!count) return null;
+  const go = (index: number) => {
+    setPlaying(false);
+    setStep(index);
+  };
+  const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
+      : ['ArrowRight', 'ArrowDown'].includes(event.key) ? (step + 1) % count
+      : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? (step + count - 1) % count : -1;
+    if (index < 0) return;
+    event.preventDefault();
+    go(index);
+    event.currentTarget.querySelectorAll('button')[index]?.focus();
   };
 
-  const progress = ((step + 1) / Math.max(1, stages.length)) * 100;
-
   return (
-    <div
-      className={`walkthrough ${slug} ${playing ? 'is-playing' : ''}`}
-      onKeyDown={onKeyDown}
-      onMouseEnter={() => {
-        /* Keep manual inspection comfortable without abrupt jumps */
-      }}
-    >
-      <div className="walkthrough-top">
-        <span>
-          <GitBranch size={16} /> {zh ? '流程漫游' : 'Explore the flow'}
-        </span>
-        <span>
-          {step + 1} / {stages.length}
-        </span>
-      </div>
-
-      {/* Dynamic SVG node-and-edge trajectory diagram */}
-      {stages.length > 1 && (
-        <svg
-          className="walkthrough-diagram"
-          viewBox={`0 0 ${Math.max(320, stages.length * 110)} 46`}
-          aria-hidden="true"
-        >
-          {stages.map((_, i) => {
-            const totalW = Math.max(320, stages.length * 110);
-            const pad = 34;
-            const span = totalW - pad * 2;
-            const cx = pad + (i / Math.max(1, stages.length - 1)) * span;
-            const nextCx =
-              i < stages.length - 1
-                ? pad + ((i + 1) / Math.max(1, stages.length - 1)) * span
-                : null;
-            return (
-              <g key={i}>
-                {nextCx !== null && (
-                  <line
-                    x1={cx + 10}
-                    y1={23}
-                    x2={nextCx - 10}
-                    y2={23}
-                    className={`wt-edge ${i < step ? 'is-complete' : i === step ? 'is-active' : ''}`}
-                  />
-                )}
-                <circle
-                  cx={cx}
-                  cy={23}
-                  r={i === step ? 8.5 : 6}
-                  className={`wt-node ${i === step ? 'is-current' : i < step ? 'is-complete' : ''}`}
-                />
-              </g>
-            );
-          })}
-        </svg>
-      )}
-
-      <div className="walkthrough-track" aria-hidden="true">
-        <span style={{ width: `${progress}%` }} />
-      </div>
-
-      <div className="flow-stages">
+    <div className={`walkthrough ${slug}`}>
+      <div className="flow-stages" role="group" aria-label={zh ? '选择流程步骤' : 'Choose a step'} onKeyDown={navigate}>
         {stages.map((label, i) => (
-          <button
-            key={label}
-            type="button"
-            onClick={() => go(i)}
-            aria-pressed={step === i}
-            className={i === step ? 'selected' : i < step ? 'complete' : ''}
-          >
-            {i === step && (
-              <m.i
-                layoutId={`walkthrough-pill-${slug}`}
-                className="flow-stage-pill"
-                transition={motion ? { type: 'spring', stiffness: 420, damping: 32 } : { duration: 0 }}
-                aria-hidden="true"
-              />
-            )}
-            <span>{i < step ? <Check size={12} /> : i + 1}</span>
-            <span>{label}</span>
+          <button key={i} type="button" aria-pressed={step === i} aria-controls="flow-detail"
+            className={i === step ? 'selected' : i < step ? 'complete' : ''} onClick={() => go(i)}>
+            <span className="flow-index" aria-hidden="true">{i < step ? <Check size={15} /> : number(i + 1)}</span>
+            <span className="flow-label">{label}</span>
           </button>
         ))}
       </div>
-
-      <div className="flow-description" aria-live="polite">
-        <AnimatePresence mode="wait" initial={false}>
-          <m.div
-            key={step}
-            initial={motion ? { opacity: 0, x: dir * 16 } : false}
-            animate={{ opacity: 1, x: 0 }}
-            exit={motion ? { opacity: 0, x: -dir * 16 } : undefined}
-            transition={{ duration: motion ? 0.22 : 0, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <strong>{stages[step]}</strong>
+      <div className="flow-page">
+        <div className="walkthrough-top">
+          <span>{zh ? '步骤' : 'Step'} {number(step + 1)} / {number(count)}</span>
+          <FlowTrace wave={slug === 'solaceai'} progress={(step + 1) / count} />
+        </div>
+        <div id="flow-detail" className="flow-description" aria-live="polite" aria-atomic="true">
+          <div key={step}>
+            <h3>{stages[step]}</h3>
             <p>{explanations[step]}</p>
-          </m.div>
-        </AnimatePresence>
-      </div>
-
-      <div className="walkthrough-controls">
-        <button
-          type="button"
-          className="walkthrough-ctrl-btn"
-          disabled={step === 0 && !playing}
-          onClick={() => go(Math.max(0, step - 1))}
-          aria-label={zh ? '上一步' : 'Previous step'}
-        >
-          <ArrowLeft size={14} />
-          <span>{zh ? '回看上一步' : 'Previous'}</span>
-        </button>
-
-        <button
-          type="button"
-          className="walkthrough-ctrl-btn is-play"
-          aria-pressed={playing}
-          onClick={() => {
-            if (!playing && step === stages.length - 1) {
-              setStep(0);
-              setDir(1);
-            }
-            setPlaying(p => !p);
-          }}
-        >
-          {playing ? <Pause size={14} /> : <Play size={14} />}
-          <span>{playing ? (zh ? '暂停播放' : 'Pause') : zh ? '逐步播放' : 'Play steps'}</span>
-        </button>
-
-        <button type="button" className="text-link" onClick={() => go(step + 1)}>
-          {step === stages.length - 1
-            ? zh
-              ? '再走一遍'
-              : 'Start again'
-            : zh
-              ? '下一步'
-              : 'Next step'}
-          {step === stages.length - 1 ? <RotateCcw size={15} /> : <ArrowRight size={15} />}
-        </button>
+          </div>
+        </div>
+        {count > 1 && (
+          <div className="walkthrough-controls">
+            <button type="button" disabled={!step} onClick={() => go(step - 1)} aria-label={zh ? '上一步' : 'Previous step'}>
+              <ArrowLeft size={17} /><span>{zh ? '上一步' : 'Previous'}</span>
+            </button>
+            <button type="button" className="flow-play" aria-pressed={playing}
+              onClick={() => {
+                if (!playing && last) setStep(0);
+                setPlaying(!playing);
+              }}>
+              {playing ? <Pause size={15} /> : <Play size={15} />}
+              <span>{playing ? (zh ? '暂停' : 'Pause') : zh ? '逐步播放' : 'Play steps'}</span>
+            </button>
+            <button type="button" onClick={() => go(last ? 0 : step + 1)}
+              aria-label={last ? (zh ? '回到开头' : 'Start again') : zh ? '下一步' : 'Next step'}>
+              <span>{last ? (zh ? '回到开头' : 'Restart') : zh ? '下一步' : 'Next'}</span>
+              {last ? <RotateCcw size={17} /> : <ArrowRight size={17} />}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
