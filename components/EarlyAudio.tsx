@@ -15,6 +15,45 @@ const bootstrap = `(() => {
     root.dataset.music = a.error ? 'failed' : !a.paused ? 'playing' :
       a.dataset.blocked === '1' ? 'blocked' : 'paused';
   };
+  // Only the most recent player should be audible across same-origin tabs.
+  let channel;
+  let yielded = false;
+  let leaving = false;
+  try {
+    channel = new BroadcastChannel('yuecheng-playback');
+    channel.onmessage = () => {
+      yielded = true;
+      a.pause();
+      const intro = document.querySelector('video.opening-video');
+      if (intro) intro.muted = true;
+    };
+  } catch { /* Some embedded browsers disable cross-tab messaging. */ }
+  const claim = () => {
+    yielded = false;
+    channel?.postMessage('playing');
+  };
+  document.addEventListener('play', event => {
+    if (event.target === a) {
+      if (busy() || leaving || !a.isConnected) a.pause();
+      else if (!a.paused) claim();
+    } else if (event.target instanceof HTMLVideoElement && event.target.matches('.opening-video')) {
+      a.pause();
+      if (!event.target.paused) claim();
+    }
+  }, true);
+  document.addEventListener('volumechange', event => {
+    const intro = event.target;
+    if (yielded && intro instanceof HTMLVideoElement && intro.matches('.opening-video') &&
+        !intro.muted && !intro.paused) claim();
+  }, true);
+  window.addEventListener('pagehide', () => {
+    leaving = true;
+    a.pause();
+  });
+  window.addEventListener('pageshow', event => {
+    leaving = false;
+    if (event.persisted && !yielded) play();
+  });
   let frame = 0;
   let attempt = 0;
   const stopFade = () => {
@@ -23,7 +62,7 @@ const bootstrap = `(() => {
     a.volume = targetVolume();
   };
   const play = async (fade = false) => {
-    if (a.dataset.userPaused === '1' || !root.dataset.opening || busy()) return;
+    if (leaving || yielded || !a.isConnected || a.dataset.userPaused === '1' || !root.dataset.opening || busy()) return;
     const id = ++attempt;
     stopFade();
     const target = targetVolume();
@@ -71,7 +110,8 @@ const bootstrap = `(() => {
   let previous = root.dataset.opening;
   new MutationObserver(() => {
     const current = root.dataset.opening;
-    if (!busy() && previous !== current) play(previous === 'playing' || previous === 'replaying');
+    if (busy()) a.pause();
+    else if (previous !== current) play(previous === 'playing' || previous === 'replaying');
     previous = current;
   }).observe(root, {attributes:true, attributeFilter:['data-opening']});
   a.volume = targetVolume();

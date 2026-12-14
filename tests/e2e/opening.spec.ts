@@ -259,7 +259,7 @@ test('returning to the home tab from the background does not replay the opening'
 });
 
 
-test('iPhone WeChat starts muted and plays actual video frames on its first visit',async({page})=>{
+test('iPhone WeChat tries sound first and falls back to muted frames without an audio prompt',async({page})=>{
  await page.addInitScript(()=>{
   Object.defineProperty(navigator,'userAgent',{get:()=> 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0'});
   const play=HTMLMediaElement.prototype.play;
@@ -270,7 +270,9 @@ test('iPhone WeChat starts muted and plays actual video frames on its first visi
   };
  });
  await page.goto('/zh/',{waitUntil:'domcontentloaded'});await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video');
- expect(await page.evaluate(()=>(window as any).openingPlayAttempts[0])).toBe(true);
+ expect(await page.evaluate(()=>(window as any).openingPlayAttempts.slice(0,2))).toEqual([false,true]);
+ await expect(page.locator('.opening-sound,.opening-audio-hint')).toHaveCount(0);
+ await expect(page.getByText(/聆听晨光原声|Tap anywhere for morning soundtrack/)).toHaveCount(0);
  await expect.poll(()=>page.locator('.opening-video').evaluate(el=>(el as HTMLVideoElement).currentTime)).toBeGreaterThan(.3);
  await page.keyboard.press('Escape');
 });
@@ -323,4 +325,33 @@ test('slow opening configuration cannot hold the inner-page transition', async (
   await page.route('**/opening/scene.json', () => {});
   await page.goto('/zh/contact/', {waitUntil: 'domcontentloaded'});
   await expect(page.locator('html')).toHaveAttribute('data-opening', 'complete', {timeout: 3500});
+});
+
+test('skipping releases the intro before the homepage song starts and tabs yield playback', async ({page, context}) => {
+  await context.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    let intro: HTMLVideoElement | undefined;
+    HTMLMediaElement.prototype.play = function () {
+      if (this instanceof HTMLVideoElement) intro = this;
+      if (this.id === 'site-audio' && intro && (!intro.paused || intro.hasAttribute('src'))) {
+        document.documentElement.dataset.overlap = 'yes';
+      }
+      return play.call(this);
+    };
+  });
+  const enter = async (tab: typeof page) => {
+    await tab.goto('/zh/');
+    await expect(tab.locator('.opening-video')).toHaveAttribute('src', '/videos/opening/sunrise-wipe.mp4');
+    await expect(tab.locator('.opening-scene')).toHaveAttribute('data-media', 'video');
+    await tab.locator('.opening-skip').click();
+    const music = tab.locator('#site-audio');
+    await expect(music).toHaveAttribute('src', '/music/cant-give-up.mp3');
+    await expect(music).toHaveJSProperty('paused', false);
+    expect(await tab.locator('html').getAttribute('data-overlap')).toBeNull();
+  };
+  await enter(page);
+  const second = await context.newPage();
+  await enter(second);
+  await expect(page.locator('#site-audio')).toHaveJSProperty('paused', true);
+  await second.close();
 });

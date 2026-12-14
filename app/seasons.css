@@ -133,35 +133,6 @@ html[lang='en'] h3 {
   transition: opacity 0.46s ease;
 }
 
-.opening-audio-hint {
-  position: absolute;
-  left: 50%;
-  bottom: max(28px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 14;
-  margin: 0;
-  padding: 7px 16px;
-  border-radius: 99px;
-  background: rgba(11, 18, 34, 0.72);
-  border: 1px solid rgba(255, 248, 239, 0.28);
-  color: #fff8ef;
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  pointer-events: none;
-  backdrop-filter: blur(8px);
-  animation: opening-hint-breathe 2.4s ease-in-out infinite alternate;
-}
-
-@keyframes opening-hint-breathe {
-  from {
-    opacity: 0.68;
-  }
-  to {
-    opacity: 0.96;
-  }
-}
-
 /* ==========================================================================
    1. Home 7-Layer Dynamic Window Study Scene (HomeWindowScene)
    ========================================================================== */
@@ -2886,7 +2857,6 @@ html[data-motion='off'] .casement-sheer-curtain,
 html[data-motion='off'] .casement-sunbeam-cast,
 html[data-motion='off'] .casement-dust-motes i,
 html[data-motion='off'] .casement-summer-fireflies,
-html[data-motion='off'] .opening-audio-hint,
 html[data-motion='off'] .wishing-hanging-item,
 html[data-motion='off'] .blank-wishing-tag,
 html[data-motion='off'] .finale-flying-letter,
@@ -2921,7 +2891,6 @@ html[data-motion='off'] .envelope-garden-vignette {
   .casement-sunbeam-cast,
   .casement-dust-motes i,
   .casement-summer-fireflies,
-  .opening-audio-hint,
   .wishing-hanging-item,
   .blank-wishing-tag,
   .finale-flying-letter,

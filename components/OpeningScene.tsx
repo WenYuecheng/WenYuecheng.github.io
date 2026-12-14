@@ -25,7 +25,7 @@ export function OpeningScene() {
   const [handoff, setHandoff] = useState(false);
   const [artSize, setArtSize] = useState({ width: 1536, height: 1024 });
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
-  const [soundBlocked, setSoundBlocked] = useState(false);
+  const releaseVideo = useRef<(() => void) | null>(null);
   const finishRef = useRef<(immediate?: boolean) => void>(() => {});
   const initialPath = useRef(pathname);
   const [videoPhase, setVideoPhase] = useState<'loading' | 'awaiting' | 'buffering' | 'error' | 'playing'>('loading');
@@ -42,7 +42,6 @@ export function OpeningScene() {
     replayContext.current = { scrollY: window.scrollY };
     html.dataset.opening = 'replaying';
     setHandoff(false);
-    setSoundBlocked(false);
     // For a cached replay, mount and start the video within the actual user gesture.
     flushSync(() => setReplayNonce(n => n + 1));
   }, []);
@@ -128,9 +127,10 @@ export function OpeningScene() {
       clearTimeout(bloomTimer);
       unlock?.();
       unlock = undefined;
+      // The music bootstrap observes this attribute before React unmounts the video.
+      releaseVideo.current?.();
       document.documentElement.dataset.opening = 'complete';
       setHandoff(false);
-      setSoundBlocked(false);
       setScene(null);
       setReady(false);
 
@@ -277,7 +277,6 @@ export function OpeningScene() {
     audio?.pause();
     const html = document.documentElement;
     const isReplaying = html.dataset.opening === 'replaying';
-    const touchBrowser = /iPhone|iPad|iPod|MicroMessenger/i.test(navigator.userAgent);
     let disposed = false;
     let started = false;
     let attempt = 0;
@@ -301,7 +300,6 @@ export function OpeningScene() {
       if (disposed) return;
       const audible = !video.paused && !video.muted;
       html.dataset.openingSound = audible ? 'playing' : 'blocked';
-      setSoundBlocked(!video.paused && video.muted);
     };
     const phase = (value: typeof videoPhase) => {
       if (!disposed) setVideoPhase(value);
@@ -395,11 +393,11 @@ export function OpeningScene() {
       }
     };
     const bridge = () => {
-      if (!disposed && video.paused) play(false);
+      if (!disposed && (video.paused || video.muted)) play(true);
     };
     const canPlay = () => {
       if (!disposed && !mediaFailed && !video.error && video.paused && !pending && !gestureBlocked) {
-        play(false);
+        play(!video.muted);
       }
     };
     const waiting = () => {
@@ -453,9 +451,8 @@ export function OpeningScene() {
     document.addEventListener('WeixinJSBridgeReady', bridge);
     document.addEventListener('visibilitychange', visibility);
     video.setAttribute('webkit-playsinline', 'true');
-    const tryUnmuted = !touchBrowser || isReplaying;
-    video.defaultMuted = !tryUnmuted;
-    video.muted = !tryUnmuted;
+    video.defaultMuted = false;
+    video.muted = false;
     video.volume = 0.65;
     try {
       video.currentTime = 0;
@@ -467,9 +464,10 @@ export function OpeningScene() {
     if (!isReplaying) html.dataset.opening = 'playing';
     phase('loading');
     align(true);
-    play(tryUnmuted);
-    return () => {
+    const release = () => {
+      if (disposed) return;
       disposed = true;
+      releaseVideo.current = null;
       attempt++;
       requestVideo.current = () => {};
       for (const [event, handler] of [
@@ -492,11 +490,15 @@ export function OpeningScene() {
       document.removeEventListener('WeixinJSBridgeReady', bridge);
       document.removeEventListener('visibilitychange', visibility);
       video.autoplay = false;
+      video.muted = true;
       video.pause();
       video.removeAttribute('src');
       video.load();
       delete html.dataset.openingSound;
     };
+    releaseVideo.current = release;
+    play(true);
+    return release;
   }, [scene]);
 
   if (!scene) return null;
@@ -569,11 +571,6 @@ export function OpeningScene() {
           {zh ? '雾散之后，光会进来。' : 'Where the mist clears, light finds a way.'}
         </p>
       </div>
-      {scene.video && videoPhase === 'playing' && soundBlocked && !handoff && (
-        <p className="opening-audio-hint" role="status" aria-live="polite">
-          {zh ? '✦ 轻触任意处聆听晨光原声' : '✦ Tap anywhere for morning soundtrack'}
-        </p>
-      )}
       {scene.video && videoPhase !== 'playing' && !handoff && (
         <div className="opening-play-prompt">
           <strong>Eugene</strong>
