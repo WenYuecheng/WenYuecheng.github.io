@@ -47,7 +47,7 @@ export function Atmosphere() {
     let h = 0;
     let parts: Particle[] = [];
     let meteors: Meteor[] = [];
-    let meteorCooldown = 7.5;
+    let meteorCooldown = 4.5;
 
     let dark = html.classList.contains('dark');
     let season: Season = (html.dataset.season as Season) || 'spring';
@@ -63,41 +63,39 @@ export function Atmosphere() {
     const enabled = () =>
       !reduced.matches && html.dataset.motion !== 'off' && tier !== 'static' && !document.hidden;
 
-    const targetCount = () => (window.innerWidth < 768 ? 22 : 42);
-
-    const makeParticle = (initial: boolean, index = 0, total = 42): Particle => {
-      const bokehCap = window.innerWidth < 768 ? 2 : 4;
-      const plane: 0 | 1 | 2 =
-        index < bokehCap ? 2 : index % 4 === 0 ? 0 : 1;
-      const kind = total > 0 && rnd() > 0.6 ? 1 : 0;
-      const upward = plane !== 2 && dark && (season === 'summer' || (season === 'spring' && kind === 0));
-      const width = Math.max(320, w);
-      const height = Math.max(320, h);
-      // Edge-frame foreground bokeh cleanly to outer 18% margins so center text stays crystal-clear
-      const edgeX =
-        plane === 2
-          ? index % 2 === 0
-            ? width * (0.03 + rnd() * 0.14)
-            : width * (0.83 + rnd() * 0.14)
-          : rnd() * width;
-      return {
-        x: edgeX,
-        y: initial ? rnd() * height : upward ? h + 8 + rnd() * 20 : -8 - rnd() * 28,
-        z: plane === 2 ? 1.45 + rnd() * 0.35 : plane === 0 ? 0.35 + rnd() * 0.25 : 0.65 + rnd() * 0.5,
-        vx: season === 'winter' ? -4 + rnd() * 11 : 5 + rnd() * 15,
-        vy: season === 'winter' ? 14 + rnd() * 18 : 13 + rnd() * 22,
-        r: plane === 2 ? 12 + rnd() * 10 : plane === 0 ? 1.8 + rnd() * 1.8 : 4.2 + rnd() * 5.2,
-        spin: (rnd() - 0.5) * (season === 'autumn' ? 2.6 : 1.7),
+    const makeParticle = (initial: boolean, plane: Particle['plane'] = 1, index = 0): Particle => {
+      const kind = rnd() > 0.62 ? 1 : 0;
+      const upward = dark && (season === 'summer' || (season === 'spring' && kind === 0));
+      const p: Particle = {
+        x: rnd() * Math.max(320, w),
+        y: initial ? rnd() * Math.max(320, h) : upward ? h + 6 + rnd() * 20 : -6 - rnd() * 26,
+        z: 0.45 + rnd() * 0.75,
+        vx: season === 'winter' ? -4 + rnd() * 12 : 6 + rnd() * 15,
+        vy: season === 'winter' ? 16 + rnd() * 20 : 14 + rnd() * 22,
+        r: 4 + rnd() * 5.8,
+        spin: (rnd() - 0.5) * 1.7,
         phase: rnd() * Math.PI * 2,
         hue: rnd(),
         kind,
         plane,
       };
+      if (plane === 2) {
+        p.x = Math.max(320, w) * ((index % 2 ? 0.83 : 0.03) + rnd() * 0.14);
+        p.z = 1.45 + rnd() * 0.35;
+        p.r = 12 + rnd() * 10;
+      } else if (plane === 0) {
+        p.z = 0.35 + rnd() * 0.25;
+        p.r = 1.8 + rnd() * 1.8;
+      }
+      return p;
     };
 
     const rebuild = () => {
-      const total = targetCount();
-      parts = Array.from({ length: total }, (_, idx) => makeParticle(true, idx, total));
+      const mobile = window.innerWidth < 768;
+      // Preserve the full seasonal field. Depth effects never replace petals, leaves or snow.
+      parts = Array.from({ length: mobile ? 14 : 30 }, () => makeParticle(true));
+      for (let i = 0; i < (mobile ? 6 : 10); i++) parts.push(makeParticle(true, 0));
+      for (let i = 0; i < (mobile ? 2 : 4); i++) parts.push(makeParticle(true, 2, i));
       meteors = [];
     };
 
@@ -303,7 +301,7 @@ export function Atmosphere() {
       }
       const t = now / 1000;
       const audioLevel = Number(html.style.getPropertyValue('--audio-level') || '0');
-      const speedMul = 1 + audioLevel * 0.24;
+      const speedMul = 1 + audioLevel * 0.28;
       pointer.vx *= Math.pow(0.08, dt);
       pointer.vy *= Math.pow(0.08, dt);
       ctx.clearRect(0, 0, w, h);
@@ -311,13 +309,13 @@ export function Atmosphere() {
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
         const upward =
-          p.plane !== 2 && dark && (season === 'summer' || (season === 'spring' && p.kind === 0));
+          dark && (season === 'summer' || (season === 'spring' && p.kind === 0));
         if (upward) {
           p.x += Math.sin(t * 0.45 + p.phase) * 11 * dt;
           p.y -= (6 + p.z * 8.5) * dt * speedMul;
         } else if (season === 'winter') {
-          p.x += (p.vx * 0.38 + Math.sin(t * 0.6 + p.phase) * 9) * dt * p.z;
-          p.y += p.vy * 0.76 * dt * p.z;
+          p.x += (p.vx * 0.4 + Math.sin(t * 0.65 + p.phase) * 10) * dt * p.z;
+          p.y += p.vy * 0.78 * dt * p.z;
         } else {
           p.x += (p.vx + Math.sin(t * 0.8 + p.phase) * 14) * dt * p.z * speedMul;
           p.y += p.vy * dt * p.z * speedMul;
@@ -329,14 +327,14 @@ export function Atmosphere() {
         if (d2 < 145 * 145 && d2 > 1) {
           const d = Math.sqrt(d2);
           const influence = 1 - d / 145;
-          const push = influence * 66 * dt;
+          const push = influence * 68 * dt;
           // Radial scatter + subtle cursor slipstream wake
           p.x += ((dx / d) * push) + pointer.vx * influence * 0.14 * dt;
           p.y += ((dy / d) * push) + pointer.vy * influence * 0.14 * dt;
         }
 
         if (p.y > h + 32 || p.x > w + 40 || p.y < -40 || p.x < -48) {
-          Object.assign(p, makeParticle(false, i, parts.length));
+          Object.assign(p, makeParticle(false, p.plane, i));
         }
 
         if (p.plane === 2) {
@@ -366,25 +364,24 @@ export function Atmosphere() {
           else drawSummerLeaf(p, t);
         } else if (season === 'autumn') {
           drawAutumnLeaf(p, t, dark);
-        } else if (p.kind === 0 && p.hue > 0.55) {
-          drawCrystalSnow(p, t, dark);
         } else {
           drawSnow(p, t, dark);
+          if (p.kind === 0 && p.hue > 0.55) drawCrystalSnow(p, t, dark);
         }
       }
 
       // Night shooting meteors (sparse poetic cadence)
       if (dark) {
         meteorCooldown -= dt;
-        if (meteorCooldown <= 0 && meteors.length < 1) {
-          meteorCooldown = season === 'summer' ? 9 + rnd() * 7 : 13 + rnd() * 9;
+        if (meteorCooldown <= 0 && meteors.length < 2) {
+          meteorCooldown = season === 'summer' ? 3.8 + rnd() * 4.5 : 7.5 + rnd() * 7;
           meteors.push({
-            x: w * (0.24 + rnd() * 0.58),
-            y: h * (0.05 + rnd() * 0.2),
-            vx: -250 - rnd() * 120,
-            vy: 112 + rnd() * 72,
+            x: w * (0.2 + rnd() * 0.65),
+            y: h * (0.04 + rnd() * 0.24),
+            vx: -240 - rnd() * 140,
+            vy: 110 + rnd() * 80,
             life: 0,
-            maxLife: 0.7 + rnd() * 0.3,
+            maxLife: 0.65 + rnd() * 0.35,
           });
         }
         meteors = meteors.filter(m => m.life < m.maxLife);
@@ -393,16 +390,16 @@ export function Atmosphere() {
           m.x += m.vx * dt;
           m.y += m.vy * dt;
           const prog = m.life / m.maxLife;
-          const alpha = Math.sin(prog * Math.PI) * 0.68;
-          const tailX = m.x - m.vx * 0.17;
-          const tailY = m.y - m.vy * 0.17;
+          const alpha = Math.sin(prog * Math.PI) * 0.72;
+          const tailX = m.x - m.vx * 0.16;
+          const tailY = m.y - m.vy * 0.16;
           const g = ctx.createLinearGradient(m.x, m.y, tailX, tailY);
-          g.addColorStop(0, `rgba(255, 250, 236, ${alpha})`);
-          g.addColorStop(0.42, `rgba(233, 169, 184, ${alpha * 0.42})`);
+          g.addColorStop(0, `rgba(255, 248, 230, ${alpha})`);
+          g.addColorStop(0.4, `rgba(233, 169, 184, ${alpha * 0.45})`);
           g.addColorStop(1, 'rgba(255, 248, 230, 0)');
           ctx.save();
           ctx.strokeStyle = g;
-          ctx.lineWidth = 1.65;
+          ctx.lineWidth = 1.6;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(m.x, m.y);

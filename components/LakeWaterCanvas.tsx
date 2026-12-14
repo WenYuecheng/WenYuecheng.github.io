@@ -102,34 +102,33 @@ export function LakeWaterCanvas({ pointerX = 0, pointerY = 0 }: { pointerX?: num
 
             void main() {
               vec2 uv = vUv;
-              // Perspective foreshortening: distant tight wavelets near top, broader ripples near foreground
-              float depth = mix(5.2, 22.0, uv.y);
-              float wave1 = sin(uv.x * depth * 2.5 + uTime * 1.45 + sin(uv.y * 15.0 + uTime * 0.78));
-              float wave2 = cos(uv.x * depth * 1.85 - uTime * 1.15 + uv.y * 24.0);
-              float wave3 = sin((uv.x * 1.4 + uv.y * 0.9) * depth * 1.6 + uTime * 1.85);
-              float ripple = wave1 * 0.45 + wave2 * 0.35 + wave3 * 0.2;
-              float caustics = pow(max(0.0, 1.0 - abs(wave1 - wave2)), 3.2);
+              // Perspective foreshortening: distant ripples near top, broader ripples near bottom
+              float depth = mix(18.0, 5.5, uv.y);
+              float wave1 = sin(uv.x * depth * 2.4 + uTime * 1.35 + sin(uv.y * 14.0 + uTime * 0.7));
+              float wave2 = cos(uv.x * depth * 1.7 - uTime * 1.05 + uv.y * 22.0);
+              float ripple = (wave1 * 0.55 + wave2 * 0.45);
 
-              // Pointer concentric water ripples & wake sheen
-              float dist = distance(uv, vec2(clamp(uPointer.x, 0.08, 0.92), clamp(uPointer.y, 0.22, 0.78)));
-              float ring1 = sin(dist * 42.0 - uTime * 3.6) * exp(-dist * 5.2);
-              float ring2 = sin(dist * 24.0 - uTime * 2.4) * exp(-dist * 3.8) * 0.45;
-              float ring = ring1 + ring2;
+              // Pointer wave ring
+              float dist = distance(uv, vec2(clamp(uPointer.x, 0.1, 0.9), clamp(uPointer.y, 0.22, 0.78)));
+              float ring = sin(dist * 38.0 - uTime * 3.2) * exp(-dist * 5.5);
 
-              // Sun/Moon reflection corridor with golden/silver caustic glints
+              // Reflection column aligned with the sunrise/moonlight corridor
               float sunX = mix(0.44, 0.66, uNight);
-              float offsetX = (uv.x - sunX) * mix(4.2, 5.0, uv.y);
+              float offsetX = (uv.x - sunX) * mix(4.6, 5.4, uv.y);
               float corridor = exp(-offsetX * offsetX);
-              float glint = smoothstep(0.58, 0.98, ripple * 0.5 + 0.5 + caustics * 0.42 + ring * 0.38) * corridor;
-              float spec = pow(glint, 1.65) * 1.15;
+              float sparkle = smoothstep(0.32, 0.96, ripple * 0.5 + 0.5 + ring * 0.35) * corridor;
 
-              // Soft edge feathering so lake water melts invisibly into the painted skyline & banks
-              float edgeY = smoothstep(0.0, 0.26, uv.y) * (1.0 - smoothstep(0.66, 1.0, uv.y));
+              // Soft vertical edge feather so water blends invisibly into the painted lake
+              float edgeY = smoothstep(0.0, 0.28, uv.y) * (1.0 - smoothstep(0.68, 1.0, uv.y));
               float edgeX = smoothstep(0.0, 0.12, uv.x) * (1.0 - smoothstep(0.22, 1.0, uv.x));
               float mask = edgeY * edgeX;
 
-              vec3 col = mix(uWaterTint, uSunColor, clamp(glint * 1.15 + spec * 0.5 + 0.22, 0.0, 1.0));
-              float alpha = mask * (glint * mix(0.42, 0.52, uNight) + caustics * corridor * 0.16 + abs(ring) * 0.18);
+              vec3 col = mix(uWaterTint, uSunColor, clamp(sparkle * 1.25 + 0.25, 0.0, 1.0));
+              float alpha = mask * (sparkle * mix(0.38, 0.48, uNight) + abs(ring) * 0.14);
+              // Add caustics and a wider wake over the original reflection.
+              float caustics = pow(max(0.0, 1.0 - abs(wave1 - wave2)), 3.2);
+              float wake = sin(dist * 24.0 - uTime * 2.4) * exp(-dist * 3.8);
+              alpha += mask * (caustics * corridor * 0.16 + abs(wake) * 0.08);
               gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.64));
             }
           `,

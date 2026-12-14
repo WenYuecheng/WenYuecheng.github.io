@@ -113,14 +113,14 @@ export function ClickEffect() {
         return;
       }
       const base = Math.random() * Math.PI * 2;
-      const sparks: Spark[] = Array.from({ length: 3 }, (_, i) => ({
-        angle: base + (i * Math.PI * 2) / 3 + (Math.random() - 0.5) * 0.35,
-        speed: 22 + Math.random() * 18,
-        size: 1.8 + Math.random() * 1.2,
+      const sparks: Spark[] = Array.from({ length: 5 }, (_, i) => ({
+        angle: base + (i * Math.PI * 2) / 5 + (Math.random() - 0.5) * 0.35,
+        speed: 26 + Math.random() * 24,
+        size: 2.1 + Math.random() * 1.6,
         tilt: Math.random() * Math.PI,
       }));
       ripples.push({ x: event.clientX, y: event.clientY, start: performance.now(), sparks });
-      if (ripples.length > 8) ripples.shift();
+      if (ripples.length > 12) ripples.shift();
       if (!unsub) unsub = subscribeRaf('click-effects', draw);
     };
 

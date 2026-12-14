@@ -61,6 +61,12 @@ test('home layered window study supports seasons, unified immersive mode, 3 desk
 
   // Abrupt signature line and window white fox prop are completely removed
   await expect(page.locator('.hero-signature-flourish')).toHaveCount(0);
+  await expect(hero.locator('.hero-signature > i[aria-hidden="true"]')).toHaveText(['✦', '✦']);
+  const gapDifference = await hero.locator('.hero-signature').evaluate(el => {
+    const [left, name, right] = Array.from(el.children, node => node.getBoundingClientRect());
+    return Math.abs((name.left - left.right) - (right.left - name.right));
+  });
+  expect(gapDifference).toBeLessThan(1);
   await expect(page.locator('.prop-window-fox')).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('data-motion-tier', 'immersive');
 

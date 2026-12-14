@@ -57,13 +57,16 @@ test('fog clears from the right before the left and completely dissolves, with s
  await page.route('**/opening/scene.json',r=>r.fulfill({json:{enabled:true,image:'/images/opening/sunrise-mist.webp',focusX:50,focusY:50,sunX:94,sunY:67}}));
  await page.goto('/zh/',{waitUntil:'domcontentloaded'});const scene=page.locator('.opening-scene');await expect(scene).toBeVisible();
  await expect(scene).toHaveAttribute('data-glass','ready');
- const seek=async(time:number)=>{await scene.evaluate((el,t)=>{for(const a of el.getAnimations({subtree:true})){a.pause();a.currentTime=t;}},time);await page.waitForTimeout(100);};
+ const seek=async(time:number)=>{await scene.evaluate((el,t)=>{for(const a of el.getAnimations({subtree:true})){a.pause();a.currentTime=t;}},time);};
  const opacity=()=>page.locator('.opening-glass').evaluate(el=>{const c=el as HTMLCanvasElement,ctx=c.getContext('2d')!;return {left:ctx.getImageData(Math.round(c.width*.12),Math.round(c.height*.5),1,1).data[3],right:ctx.getImageData(Math.round(c.width*.88),Math.round(c.height*.5),1,1).data[3],width:c.width,height:c.height};});
- await seek(500);let fog=await opacity();expect(fog.left).toBeGreaterThan(230);expect(fog.right).toBeGreaterThan(230);
+ await seek(500);
+ await expect.poll(async()=>{const fog=await opacity();return Math.min(fog.left,fog.right);}).toBeGreaterThan(230);
  await page.screenshot({path:`test-results/mist-dark-${info.project.name}.png`});
- await seek(3600);await expect.poll(async()=>(await opacity()).right,{timeout:2500}).toBeLessThan(20);fog=await opacity();expect(fog.left).toBeGreaterThan(230);
+ await seek(3600);await expect.poll(async()=>(await opacity()).right,{timeout:2500}).toBeLessThan(20);expect((await opacity()).left).toBeGreaterThan(230);
  await page.screenshot({path:`test-results/mist-wipe-${info.project.name}.png`});
- await seek(8900);fog=await opacity();expect(fog.left).toBe(0);expect(fog.right).toBe(0);expect(fog.width).toBeLessThanOrEqual(1440);expect(fog.height).toBeLessThanOrEqual(1000);
+ await seek(8900);
+ await expect.poll(opacity).toMatchObject({left:0,right:0});
+ const fog=await opacity();expect(fog.width).toBeLessThanOrEqual(1440);expect(fog.height).toBeLessThanOrEqual(1000);
  await page.screenshot({path:`test-results/mist-clear-${info.project.name}.png`});
  const light=await scene.evaluate(el=>{const r=el.getBoundingClientRect(),image=el.querySelector<HTMLImageElement>('.opening-art')!,style=getComputedStyle(el),s=(r.width<=600?Math.min:Math.max)(r.width/image.naturalWidth,r.height/image.naturalHeight);return {x:parseFloat(style.getPropertyValue('--opening-sun-x')),y:parseFloat(style.getPropertyValue('--opening-sun-y')),ex:image.naturalWidth*s*.94+(r.width-image.naturalWidth*s)*.5,ey:image.naturalHeight*s*.67+(r.height-image.naturalHeight*s)*.5};});
  expect(light.x).toBeCloseTo(light.ex,1);expect(light.y).toBeCloseTo(light.ey,1);
@@ -107,12 +110,12 @@ test('a first-load network error keeps a retry action and recovers the actual vi
  await page.keyboard.press('Escape');
 });
 
-test('blocked autoplay waits at frame zero until a real click starts the soundtrack',async({page})=>{
+test('blocked sound allows immediate muted playback until a gesture unlocks the soundtrack',async({page})=>{
  await page.addInitScript(()=>{const play=HTMLMediaElement.prototype.play;let clicked=false;document.addEventListener('click',()=>{clicked=true;},true);HTMLMediaElement.prototype.play=function(){if(this instanceof HTMLVideoElement&&!this.muted&&!clicked)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));return play.call(this);};});
  await page.goto('/',{waitUntil:'domcontentloaded'});
- await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','awaiting');
- await expect(page.locator('.opening-video')).toHaveJSProperty('paused',true);
- await expect(page.locator('.opening-video')).toHaveJSProperty('currentTime',0);
+ await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','playing');
+ await expect(page.locator('.opening-play-prompt')).toHaveCount(0);
+ await expect.poll(()=>page.locator('.opening-video').evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(.2);
  await expect(page.locator('#site-audio')).toHaveJSProperty('paused',true);
  await expect(page.locator('.opening-sound')).toHaveCount(0);
  await expect(page.locator('html')).toHaveAttribute('data-opening-sound','blocked');
@@ -121,7 +124,7 @@ test('blocked autoplay waits at frame zero until a real click starts the soundtr
  await page.keyboard.press('Escape');
 });
 
-test('phone autoplay restrictions keep the real video available with a visible play action',async({page})=>{
+test('full autoplay restriction finishes automatically without a play prompt',async({page})=>{
  await controlledAutoplay(page);
  await page.addInitScript(()=>{
   localStorage.setItem('yuecheng-motion','off');
@@ -130,10 +133,9 @@ test('phone autoplay restrictions keep the real video available with a visible p
  });
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.goto('/zh/',{waitUntil:'domcontentloaded'});
- await expect(page.getByRole('button',{name:'点击播放开屏',exact:true})).toBeVisible();
- await expect(page.locator('.opening-video')).not.toHaveAttribute('hidden','');
- await expect(page.locator('.opening-scene')).toBeVisible();
- await page.keyboard.press('Escape');await expect(page.locator('.opening-scene')).toHaveCount(0);
+ await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','awaiting');
+ await expect(page.locator('.opening-play-prompt')).toHaveCount(0);
+ await expect(page.locator('.opening-scene')).toHaveCount(0,{timeout:14000});
 });
 
 test('failure to obtain a canvas context still releases the opening',async({page})=>{
@@ -209,10 +211,11 @@ test('a slow mobile poster cannot consume the opening before it starts',async({p
 });
 
 
-test('slow video offers a play action while waiting for the first real frame',async({page})=>{
+test('slow video shows no play prompt before the first real frame',async({page})=>{
  await page.route('**/videos/opening/*.mp4',async route=>{await new Promise(resolve=>setTimeout(resolve,3000));await route.continue();});
  await page.goto('/',{waitUntil:'domcontentloaded'});
- await expect(page.locator('.opening-play-prompt')).toBeVisible();await expect(page.locator('.opening-play-prompt strong')).toHaveText('Eugene');
+ await expect(page.locator('.opening-scene')).toBeVisible();
+ await expect(page.locator('.opening-play-prompt')).toHaveCount(0);
  await expect(page.locator('.site-experience')).toHaveAttribute('inert','');
  await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video',{timeout:11000});
  await expect(page.locator('#opening-bootstrap')).toBeHidden();
@@ -263,23 +266,23 @@ test('returning to the home tab from the background does not replay the opening'
 });
 
 
-test('iPhone WeChat waits for a tap instead of silently playing the intro',async({page})=>{
+test('iPhone WeChat attempts audio first then autoplays without an interstitial',async({page})=>{
  await page.addInitScript(()=>{
   Object.defineProperty(navigator,'userAgent',{get:()=> 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0'});
   const play=HTMLMediaElement.prototype.play;
   (window as any).openingPlayAttempts=[];
   document.addEventListener('click',()=>{(window as any).tapped=true;},true);
   HTMLMediaElement.prototype.play=function(){
-   if(this instanceof HTMLVideoElement){(window as any).openingPlayAttempts.push(this.muted);if(!(window as any).tapped)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));}
+   if(this instanceof HTMLVideoElement){(window as any).openingPlayAttempts.push(this.muted);if(!this.muted&&!(window as any).tapped)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));}
    return play.call(this);
   };
  });
  await page.goto('/zh/',{waitUntil:'domcontentloaded'});
- await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','awaiting');
- await expect(page.locator('.opening-video')).toHaveJSProperty('paused',true);
- await page.locator('.opening-play-button').click();
+ await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','playing');
+ await expect(page.locator('.opening-play-prompt')).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as any).openingPlayAttempts.slice(0,2))).toEqual([false,true]);
+ await page.locator('.opening-scene').click({position:{x:24,y:24}});
  await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
- expect(await page.evaluate(()=>(window as any).openingPlayAttempts)).toEqual([false,false]);
  await expect(page.locator('#site-audio')).toHaveJSProperty('paused',true);
  await expect(page.locator('.opening-sound,.opening-audio-hint')).toHaveCount(0);
  await expect(page.getByText(/聆听晨光原声|Tap anywhere for morning soundtrack/)).toHaveCount(0);
@@ -293,7 +296,9 @@ test('WeChat bridge readiness can retry a first-load autoplay rejection without 
   const play=HTMLMediaElement.prototype.play;(window as any).bridgeReady=false;
   HTMLMediaElement.prototype.play=function(){return this instanceof HTMLVideoElement&&!(window as any).bridgeReady?Promise.reject(new DOMException('Bridge not ready','NotAllowedError')):play.call(this);};
  });
- await page.goto('/zh/',{waitUntil:'domcontentloaded'});await expect(page.getByRole('button',{name:'点击播放开屏',exact:true})).toBeVisible();
+ await page.goto('/zh/',{waitUntil:'domcontentloaded'});
+ await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','awaiting');
+ await expect(page.locator('.opening-play-prompt')).toHaveCount(0);
  await page.evaluate(()=>{(window as any).bridgeReady=true;document.dispatchEvent(new Event('WeixinJSBridgeReady'));});
  await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video');
  await expect.poll(()=>page.locator('.opening-video').evaluate(el=>(el as HTMLVideoElement).currentTime)).toBeGreaterThan(.3);
@@ -308,11 +313,12 @@ test('a user tap recovers a blocked first load and the intro waits for video pla
   document.addEventListener('click',()=>{(window as any).allowVideo=true;},true);
   HTMLMediaElement.prototype.play=function(){return this instanceof HTMLVideoElement&&!(window as any).allowVideo?Promise.reject(new DOMException('Tap required','NotAllowedError')):play.call(this);};
  });
- await page.goto('/zh/',{waitUntil:'domcontentloaded'});const start=page.getByRole('button',{name:'点击播放开屏',exact:true});await expect(start).toBeVisible();
- await page.clock.fastForward(25000);await expect(start).toBeVisible();
- await page.screenshot({path:info.outputPath('wechat-first-load-tap.png')});
- await expect(page.locator('.opening-video')).not.toHaveAttribute('hidden','');
- await start.click();await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video');
+ await page.goto('/zh/',{waitUntil:'domcontentloaded'});
+ await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','awaiting');
+ await expect(page.locator('.opening-play-prompt')).toHaveCount(0);
+ await page.clock.fastForward(1200);
+ await page.locator('.opening-scene').click({position:{x:24,y:24}});
+ await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video');
  await expect.poll(()=>page.locator('.opening-video').evaluate(el=>(el as HTMLVideoElement).currentTime)).toBeGreaterThan(.3);
  await page.keyboard.press('Escape');
 });

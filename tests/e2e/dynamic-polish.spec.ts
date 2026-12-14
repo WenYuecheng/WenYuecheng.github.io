@@ -64,6 +64,35 @@ test('ambient canvas, cursor ribbon, and scroll progress respect motion-off and 
   }
 });
 
+test('seasonal particles keep moving after switching seasons and resuming motion', async ({page}) => {
+  await page.goto('/zh/');
+  const canvas = page.locator('.ambient-canvas');
+  const sample = () => canvas.evaluate(el => {
+    const c = el as HTMLCanvasElement;
+    const ctx = c.getContext('2d')!;
+    const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
+    let sum = 0;
+    for (let i = 3; i < pixels.length; i += 4) sum += pixels[i] * i;
+    return sum;
+  });
+  for (const season of ['spring','summer','autumn','winter']) {
+    await page.evaluate(s => window.dispatchEvent(
+      new CustomEvent('eugene-action', {detail: 'season:' + s})
+    ), season);
+    await expect(page.locator('html')).toHaveAttribute('data-season', season);
+    await expect(canvas).toBeVisible();
+    await expect.poll(sample).toBeGreaterThan(0);
+    const previous = await sample();
+    await expect.poll(sample).not.toBe(previous);
+  }
+  const toggle = page.getByRole('button', {name: '开关背景动效'});
+  await toggle.click();
+  await expect(canvas).toBeHidden();
+  await toggle.click();
+  await expect(canvas).toBeVisible();
+  await expect.poll(sample).toBeGreaterThan(0);
+});
+
 test('reading bookmarks persist, saved pill filters, and BibTeX button works', async ({page}) => {
   await page.goto('/zh/reading/');
   const firstCard = page.locator('.reading-card').first();

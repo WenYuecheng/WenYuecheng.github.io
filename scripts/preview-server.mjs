@@ -2,7 +2,9 @@ import {createReadStream, existsSync, statSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {extname, join, resolve} from 'node:path';
 
-const PORT = Number(process.env.PREVIEW_PORT || 4321);
+const soundPreview = process.argv.includes('--sound');
+const localOnly = soundPreview || process.argv.includes('--local');
+const PORT = soundPreview ? 0 : Number(process.env.PREVIEW_PORT || 4321);
 const HOST = '127.0.0.1';
 const OUT_DIR = resolve(process.cwd(), 'out');
 const UPSTREAM = 'https://wenyuecheng.cn';
@@ -28,7 +30,7 @@ const MIME = {
 function resolveStatic(pathname) {
   const clean = decodeURIComponent(pathname.split('?')[0]);
   const safe = resolve(OUT_DIR, '.' + clean);
-  if (!safe.startsWith(OUT_DIR)) return null;
+  if (safe !== OUT_DIR && !safe.startsWith(OUT_DIR + '/')) return null;
   if (existsSync(safe) && statSync(safe).isFile()) return safe;
   const index = join(safe, 'index.html');
   if (existsSync(index) && statSync(index).isFile()) return index;
@@ -39,6 +41,12 @@ function resolveStatic(pathname) {
 
 const server = createServer(async (req, res) => {
   const url = req.url || '/';
+  if (localOnly) res.setHeader('Cache-Control', 'no-store');
+  if (localOnly && url.startsWith('/api/')) {
+    res.writeHead(401, {'Content-Type': 'application/json'});
+    res.end('{}');
+    return;
+  }
   if (url.startsWith('/api/portal/')) {
     try {
       const chunks = [];
@@ -103,6 +111,34 @@ const server = createServer(async (req, res) => {
   createReadStream(file).pipe(res);
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Preview server running at http://${HOST}:${PORT}/ (proxying /api/portal/* -> ${UPSTREAM})`);
+server.listen(PORT, HOST, async () => {
+  const origin = `http://${HOST}:${server.address().port}`;
+  if (!soundPreview) {
+    console.log(localOnly ? `Local-only preview at ${origin}/` :
+      `Preview server running at ${origin}/ (proxying /api/portal/* -> ${UPSTREAM})`);
+    return;
+  }
+
+  // Disposable Chrome profile. Never change autoplay in the user's everyday browser.
+  let browser;
+  try {
+    const {chromium} = await import('@playwright/test');
+    browser = await chromium.launch({
+      channel: 'chrome',
+      headless: false,
+      chromiumSandbox: true,
+      args: ['--autoplay-policy=no-user-gesture-required'],
+    });
+    browser.once('disconnected', () => server.close());
+    const page = await browser.newPage({viewport: null, serviceWorkers: 'block'});
+    page.once('close', () => void browser.close());
+    await page.context().route('**/*', route =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await page.goto(origin + '/zh/', {waitUntil: 'domcontentloaded'});
+    console.log('Local audio preview ready. Close the preview window to exit.');
+  } catch (error) {
+    await browser?.close();
+    server.close();
+    throw error;
+  }
 });

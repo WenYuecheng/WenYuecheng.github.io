@@ -309,7 +309,7 @@ html[lang='en'] h3 {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  transform: translate3d(calc(var(--cam-x, 0) * 10px), calc(var(--cam-y, 0) * 6px), 0);
+  transform: translate3d(calc(var(--cam-x, 0) * 12px), calc(var(--cam-y, 0) * 8px), 0);
 }
 
 .casement-sunbeam-cast {
@@ -500,7 +500,7 @@ html[data-season='autumn'] .casement-sunbeam-cast {
   align-items: flex-end;
   gap: clamp(10px, 1.3vw, 18px);
   pointer-events: none;
-  transform: translate3d(calc(var(--cam-x, 0) * 12px), calc(var(--cam-y, 0) * 5px), 0);
+  transform: translate3d(calc(var(--cam-x, 0) * 16px), calc(var(--cam-y, 0) * 5px), 0);
 }
 
 .study-desk-plank {

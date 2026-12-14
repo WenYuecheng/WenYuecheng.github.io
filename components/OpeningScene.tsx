@@ -284,6 +284,7 @@ export function OpeningScene() {
     let gestureBlocked = false;
     let resumeAfterHidden = false;
     let mediaFailed = false;
+    let posterTimer: ReturnType<typeof setTimeout> | undefined;
 
     const timedAnimations = () =>
       root
@@ -306,6 +307,8 @@ export function OpeningScene() {
     };
     const playing = () => {
       if (disposed) return;
+      clearTimeout(posterTimer);
+      posterTimer = undefined;
       pending = false;
       gestureBlocked = false;
       mediaFailed = false;
@@ -322,13 +325,15 @@ export function OpeningScene() {
     };
     const failed = () => {
       if (disposed) return;
+      clearTimeout(posterTimer);
+      posterTimer = undefined;
       mediaFailed = true;
       pending = false;
       align(true);
       phase('error');
       soundState();
     };
-    const play = (reload = false) => {
+    const play = (reload = false, muted = false) => {
       if (disposed) return;
       const current = ++attempt;
       gestureBlocked = false;
@@ -346,7 +351,7 @@ export function OpeningScene() {
         phase('loading');
       }
       video.hidden = false;
-      video.muted = false;
+      video.muted = muted;
       pending = true;
       void video
         .play()
@@ -359,8 +364,11 @@ export function OpeningScene() {
         .catch(error => {
           if (disposed || current !== attempt) return;
           pending = false;
-          // Keep the first frame until a gesture can start video and audio together.
-          align(true);
+          if (error?.name === 'NotAllowedError' && !muted) {
+            play(false, true);
+            return;
+          }
+          if (!posterTimer) align(true);
           soundState();
           if (
             mediaFailed ||
@@ -372,6 +380,12 @@ export function OpeningScene() {
           }
           gestureBlocked = error?.name !== 'AbortError';
           phase(gestureBlocked ? 'awaiting' : 'loading');
+          if (gestureBlocked && !posterTimer) {
+            // Low-power browsers can block even muted video. Animate the poster instead.
+            video.hidden = true;
+            align(false);
+            posterTimer = setTimeout(() => finishRef.current(false), OPENING_DURATION);
+          }
         });
     };
     requestVideo.current = () => play(true);
@@ -412,7 +426,7 @@ export function OpeningScene() {
       if (!disposed) finishRef.current(false);
     };
     const adjust = () => {
-      if (disposed) return;
+      if (disposed || posterTimer) return;
       for (const animation of timedAnimations()) {
         if (Math.abs(Number(animation.currentTime) - video.currentTime * 1000) > 180) {
           animation.currentTime = video.currentTime * 1000;
@@ -425,8 +439,7 @@ export function OpeningScene() {
         if (resumeAfterHidden) video.pause();
       } else if (resumeAfterHidden) {
         resumeAfterHidden = false;
-        if (!video.muted) play();
-        else phase('awaiting');
+        play(false, video.muted);
       }
     };
     for (const [event, handler] of [
@@ -465,6 +478,7 @@ export function OpeningScene() {
     const release = () => {
       if (disposed) return;
       disposed = true;
+      clearTimeout(posterTimer);
       releaseVideo.current = null;
       attempt++;
       requestVideo.current = () => {};
@@ -569,38 +583,17 @@ export function OpeningScene() {
           {zh ? '雾散之后，光会进来。' : 'Where the mist clears, light finds a way.'}
         </p>
       </div>
-      {scene.video && videoPhase !== 'playing' && !handoff && (
+      {scene.video && videoPhase === 'error' && !handoff && (
         <div className="opening-play-prompt">
-          <strong>Eugene</strong>
           <p role="status">
-            {videoPhase === 'error'
-              ? zh
-                ? '视频暂时没加载好，再试一下吧。'
-                : 'The video could not load. Give it another try.'
-              : videoPhase === 'buffering'
-                ? zh
-                  ? '视频正在缓冲，稍等一下…'
-                  : 'Buffering the video…'
-                : videoPhase === 'awaiting'
-                  ? zh
-                    ? '轻触画面，伴着原声开始。'
-                    : 'Tap anywhere to start with sound.'
-                  : zh
-                    ? '正在准备开屏视频，点一下也可以开始。'
-                    : 'Preparing the opening video. You can tap to start.'}
+            {zh ? '视频暂时没加载好，再试一下吧。' : 'The video could not load. Give it another try.'}
           </p>
           <button
             type="button"
             className="opening-play-button"
             onClick={() => requestVideo.current()}
           >
-            {videoPhase === 'error'
-              ? zh
-                ? '重新加载视频'
-                : 'Retry video'
-              : zh
-                ? '点击播放开屏'
-                : 'Play opening video'}
+            {zh ? '重新加载视频' : 'Retry video'}
             <ArrowRight size={18} />
           </button>
         </div>

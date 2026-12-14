@@ -280,8 +280,9 @@ export function HomeWindowScene({
           ))}
         </h1>
         <div className="hero-signature">
+          <i aria-hidden="true">✦</i>
           <span className="hero-signature-text">{authorName}</span>
-          <i>✦</i>
+          <i aria-hidden="true">✦</i>
         </div>
       </div>
 

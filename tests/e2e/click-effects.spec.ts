@@ -18,3 +18,18 @@ test('typing and motion-off preference suppress ripples',async({page})=>{
  await page.evaluate(()=>document.documentElement.dataset.motion='off');await expect(page.locator('.click-effects')).not.toBeVisible();
  await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>document.documentElement.dataset.motion='on');await expect(page.locator('.click-effects')).not.toBeVisible();
 });
+
+test('desktop spotlight follows the pointer on original and new home cards', async ({page}, info) => {
+  test.skip(info.project.name === 'mobile', 'Hover requires a fine pointer');
+  await page.goto('/zh/');
+  for (const selector of ['.interest-card', '.reading-card', '.photo-print-card']) {
+    const card = page.locator(selector).first();
+    await card.hover();
+    await expect(card).toHaveAttribute('data-spot', 'on');
+    await expect.poll(() => card.evaluate(el =>
+      Number(getComputedStyle(el, '::after').opacity)
+    )).toBeGreaterThan(0.5);
+    await page.mouse.move(2, 2);
+    await expect(card).not.toHaveAttribute('data-spot', 'on');
+  }
+});

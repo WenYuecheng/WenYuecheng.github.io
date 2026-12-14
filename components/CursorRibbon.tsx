@@ -62,7 +62,7 @@ export function CursorRibbon() {
       }
       ctx.clearRect(0, 0, w, h);
       points.forEach(p => {
-        p.life -= dt * 2.6;
+        p.life -= dt * 2.3;
       });
       glints.forEach(g => {
         g.life -= dt * 2.4;
@@ -70,16 +70,14 @@ export function CursorRibbon() {
       });
       points = points.filter(p => p.life > 0);
       glints = glints.filter(g => g.life > 0);
-      if (points.length < 2 && glints.length === 0) {
-        // Do not draw a line from an old resting point when the pointer returns.
-        points = [];
+      if (!points.length && !glints.length) {
         stopLoop();
         return;
       }
 
       const dark = html.classList.contains('dark');
-      const rgb = dark ? '233,169,184' : '192,126,154';
-      const gold = dark ? '232,184,118' : '212,162,102';
+      const rgb = dark ? '233,169,184' : '198,132,158';
+      const gold = dark ? '232,184,118' : '216,164,108';
 
       ctx.save();
       ctx.lineCap = 'round';
@@ -87,17 +85,24 @@ export function CursorRibbon() {
       for (let i = 1; i < points.length; i++) {
         const a = points[i - 1];
         const b = points[i];
-        const next = points[i + 1] ?? b;
-        const midX = (b.x + next.x) * 0.5;
-        const midY = (b.y + next.y) * 0.5;
         const t = i / points.length;
-        const alpha = Math.max(0, b.life) * t * 0.34;
+        const alpha = Math.max(0, b.life) * t * 0.38;
         ctx.beginPath();
-        ctx.moveTo((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
-        ctx.quadraticCurveTo(b.x, b.y, midX, midY);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
         ctx.strokeStyle = `rgba(${i % 3 === 0 ? gold : rgb}, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = 0.7 + t * 2.0;
+        ctx.lineWidth = 0.8 + t * 2.3;
         ctx.stroke();
+      }
+      const head = points[points.length - 1];
+      if (head && head.life > 0.25) {
+        const g = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, 9);
+        g.addColorStop(0, `rgba(${gold}, ${(head.life * 0.44).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${gold}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 9, 0, Math.PI * 2);
+        ctx.fill();
       }
       for (const gl of glints) {
         const s = gl.size * gl.life;
@@ -122,7 +127,7 @@ export function CursorRibbon() {
       if (stepDist > 26 && glints.length < 6) {
         glints.push({ x: e.clientX, y: e.clientY, life: 1, size: 3.4 });
       }
-      while (points.length > 14) points.shift();
+      while (points.length > 18) points.shift();
       if (!unsub) unsub = subscribeRaf('cursor-ribbon', draw);
     };
 
