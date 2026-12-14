@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowLeft, ArrowRight, Check, Pause, Play, RotateCcw } from 'lucide-react';
 
 function FlowTrace({ wave, progress }: { wave: boolean; progress: number }) {
@@ -23,12 +23,23 @@ export function Walkthrough({
   slug: string;
   explanations: string[];
 }) {
+  const panel = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const zh = locale === 'zh';
   const count = stages.length;
   const last = step === count - 1;
   const number = (n: number) => String(n).padStart(2, '0');
+
+  useEffect(() => {
+    const element = panel.current;
+    if (!element || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      element.toggleAttribute('data-in-view', entry.isIntersecting);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [count]);
 
   useEffect(() => {
     if (!playing) return;
@@ -56,7 +67,7 @@ export function Walkthrough({
   };
 
   return (
-    <div className={`walkthrough ${slug}`}>
+    <div ref={panel} className={`walkthrough ${slug}`}>
       <div className="flow-stages" role="group" aria-label={zh ? '选择流程步骤' : 'Choose a step'} onKeyDown={navigate}>
         {stages.map((label, i) => (
           <button key={i} type="button" aria-pressed={step === i} aria-controls="flow-detail"

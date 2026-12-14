@@ -1043,11 +1043,19 @@ html[data-motion='on'] .postage-stamp-card[data-spot='on']::after {
 .flow-stages button:not(:last-child)::before {
   content: '';
   position: absolute;
-  inset: 50% auto -54% 23.5px;
+  inset: 50% auto 0 23.5px;
   width: 1px;
   background: var(--flow-rule);
 }
-.flow-stages button.complete::before { background: var(--flow-ink); }
+.flow-stages button:not(:first-child)::after {
+  content: '';
+  position: absolute;
+  inset: -4px auto 50% 23.5px;
+  width: 1px;
+  background: var(--flow-rule);
+}
+.flow-stages button.complete::before,
+.flow-stages button:is(.complete,.selected)::after { background: var(--flow-ink); }
 .flow-label { min-width: 0; word-break: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .flow-page {
   display: flex;
@@ -1088,7 +1096,7 @@ html[data-motion='on'] .postage-stamp-card[data-spot='on']::after {
   .walkthrough { grid-template-columns: minmax(0, 1fr); }
   .flow-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; border-inline-end: 0; border-bottom: 1px solid var(--flow-rule); }
   .flow-stages button { padding: 7px 5px; gap: 7px; font-size: 13px; }
-  .flow-stages button::before { display: none; }
+  .flow-stages button::before, .flow-stages button::after { display: none; }
   .flow-page { gap: 14px; padding: 18px; }
 }
 @container (max-width: 410px) {
@@ -1098,6 +1106,12 @@ html[data-motion='on'] .postage-stamp-card[data-spot='on']::after {
 @container (max-width: 280px) {
   .flow-stages { grid-template-columns: 1fr; }
   .walkthrough-controls { flex-wrap: wrap; }
+}
+@media (max-width: 1100px) {
+  body:has(.walkthrough[data-in-view]) :is(.feedback-launcher, .back-to-top, .little-companion, .companion-restore-tab, .music-widget:not(.is-deck-open)):not(:focus-within) {
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
 html[data-motion='off'] .flow-trace path { transition: none; }
 @media (prefers-reduced-motion: reduce) {
