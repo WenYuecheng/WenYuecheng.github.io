@@ -29,7 +29,7 @@ export function OpeningScene() {
   const finishRef = useRef<(immediate?: boolean) => void>(() => {});
   const initialPath = useRef(pathname);
   const [videoPhase, setVideoPhase] = useState<'loading' | 'awaiting' | 'buffering' | 'error' | 'playing'>('loading');
-  const requestVideo = useRef<(sound: boolean) => void>(() => {});
+  const requestVideo = useRef<() => void>(() => {});
   const videoRef = useRef<HTMLVideoElement>(null);
   const replayContext = useRef<{ scrollY: number } | null>(null);
   const [replayNonce, setReplayNonce] = useState(0);
@@ -328,7 +328,7 @@ export function OpeningScene() {
       phase('error');
       soundState();
     };
-    const play = (withSound: boolean, reload = false) => {
+    const play = (reload = false) => {
       if (disposed) return;
       const current = ++attempt;
       gestureBlocked = false;
@@ -346,7 +346,7 @@ export function OpeningScene() {
         phase('loading');
       }
       video.hidden = false;
-      video.muted = !withSound;
+      video.muted = false;
       pending = true;
       void video
         .play()
@@ -359,10 +359,7 @@ export function OpeningScene() {
         .catch(error => {
           if (disposed || current !== attempt) return;
           pending = false;
-          if (withSound && error?.name === 'NotAllowedError') {
-            play(false);
-            return;
-          }
+          // Keep the first frame until a gesture can start video and audio together.
           align(true);
           soundState();
           if (
@@ -377,7 +374,7 @@ export function OpeningScene() {
           phase(gestureBlocked ? 'awaiting' : 'loading');
         });
     };
-    requestVideo.current = sound => play(sound, true);
+    requestVideo.current = () => play(true);
     const unlock = (event: Event) => {
       if (event instanceof KeyboardEvent && event.key === 'Escape') return;
       if (event.type === 'pointerdown' && (event as PointerEvent).pointerType !== 'mouse') return;
@@ -389,15 +386,15 @@ export function OpeningScene() {
         return;
       }
       if (video.paused || video.muted) {
-        play(true, mediaFailed || Boolean(video.error));
+        play(mediaFailed || Boolean(video.error));
       }
     };
     const bridge = () => {
-      if (!disposed && (video.paused || video.muted)) play(true);
+      if (!disposed && (video.paused || video.muted)) play();
     };
     const canPlay = () => {
       if (!disposed && !mediaFailed && !video.error && video.paused && !pending && !gestureBlocked) {
-        play(!video.muted);
+        play();
       }
     };
     const waiting = () => {
@@ -428,7 +425,8 @@ export function OpeningScene() {
         if (resumeAfterHidden) video.pause();
       } else if (resumeAfterHidden) {
         resumeAfterHidden = false;
-        play(!video.muted);
+        if (!video.muted) play();
+        else phase('awaiting');
       }
     };
     for (const [event, handler] of [
@@ -497,7 +495,7 @@ export function OpeningScene() {
       delete html.dataset.openingSound;
     };
     releaseVideo.current = release;
-    play(true);
+    play();
     return release;
   }, [scene]);
 
@@ -583,14 +581,18 @@ export function OpeningScene() {
                 ? zh
                   ? '视频正在缓冲，稍等一下…'
                   : 'Buffering the video…'
-                : zh
-                  ? '正在准备开屏视频，点一下也可以开始。'
-                  : 'Preparing the opening video. You can tap to start.'}
+                : videoPhase === 'awaiting'
+                  ? zh
+                    ? '轻触画面，伴着原声开始。'
+                    : 'Tap anywhere to start with sound.'
+                  : zh
+                    ? '正在准备开屏视频，点一下也可以开始。'
+                    : 'Preparing the opening video. You can tap to start.'}
           </p>
           <button
             type="button"
             className="opening-play-button"
-            onClick={() => requestVideo.current(true)}
+            onClick={() => requestVideo.current()}
           >
             {videoPhase === 'error'
               ? zh

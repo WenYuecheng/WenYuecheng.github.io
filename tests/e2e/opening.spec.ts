@@ -107,9 +107,13 @@ test('a first-load network error keeps a retry action and recovers the actual vi
  await page.keyboard.press('Escape');
 });
 
-test('blocked video sound still permits motion and a real click enables the supplied soundtrack',async({page})=>{
+test('blocked autoplay waits at frame zero until a real click starts the soundtrack',async({page})=>{
  await page.addInitScript(()=>{const play=HTMLMediaElement.prototype.play;let clicked=false;document.addEventListener('click',()=>{clicked=true;},true);HTMLMediaElement.prototype.play=function(){if(this instanceof HTMLVideoElement&&!this.muted&&!clicked)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));return play.call(this);};});
- await page.goto('/',{waitUntil:'domcontentloaded'});await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video');
+ await page.goto('/',{waitUntil:'domcontentloaded'});
+ await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','awaiting');
+ await expect(page.locator('.opening-video')).toHaveJSProperty('paused',true);
+ await expect(page.locator('.opening-video')).toHaveJSProperty('currentTime',0);
+ await expect(page.locator('#site-audio')).toHaveJSProperty('paused',true);
  await expect(page.locator('.opening-sound')).toHaveCount(0);
  await expect(page.locator('html')).toHaveAttribute('data-opening-sound','blocked');
  await page.locator('.opening-scene').click({position:{x:24,y:24}});await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
@@ -259,18 +263,24 @@ test('returning to the home tab from the background does not replay the opening'
 });
 
 
-test('iPhone WeChat tries sound first and falls back to muted frames without an audio prompt',async({page})=>{
+test('iPhone WeChat waits for a tap instead of silently playing the intro',async({page})=>{
  await page.addInitScript(()=>{
   Object.defineProperty(navigator,'userAgent',{get:()=> 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0'});
   const play=HTMLMediaElement.prototype.play;
   (window as any).openingPlayAttempts=[];
+  document.addEventListener('click',()=>{(window as any).tapped=true;},true);
   HTMLMediaElement.prototype.play=function(){
-   if(this instanceof HTMLVideoElement){(window as any).openingPlayAttempts.push(this.muted);if(!this.muted)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));}
+   if(this instanceof HTMLVideoElement){(window as any).openingPlayAttempts.push(this.muted);if(!(window as any).tapped)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));}
    return play.call(this);
   };
  });
- await page.goto('/zh/',{waitUntil:'domcontentloaded'});await expect(page.locator('.opening-scene')).toHaveAttribute('data-media','video');
- expect(await page.evaluate(()=>(window as any).openingPlayAttempts.slice(0,2))).toEqual([false,true]);
+ await page.goto('/zh/',{waitUntil:'domcontentloaded'});
+ await expect(page.locator('.opening-scene')).toHaveAttribute('data-playback','awaiting');
+ await expect(page.locator('.opening-video')).toHaveJSProperty('paused',true);
+ await page.locator('.opening-play-button').click();
+ await expect(page.locator('html')).toHaveAttribute('data-opening-sound','playing');
+ expect(await page.evaluate(()=>(window as any).openingPlayAttempts)).toEqual([false,false]);
+ await expect(page.locator('#site-audio')).toHaveJSProperty('paused',true);
  await expect(page.locator('.opening-sound,.opening-audio-hint')).toHaveCount(0);
  await expect(page.getByText(/聆听晨光原声|Tap anywhere for morning soundtrack/)).toHaveCount(0);
  await expect.poll(()=>page.locator('.opening-video').evaluate(el=>(el as HTMLVideoElement).currentTime)).toBeGreaterThan(.3);
